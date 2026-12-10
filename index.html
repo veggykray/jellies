@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Chitin House · Jellyfish District</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2030; font-family: "Segoe UI", system-ui, sans-serif; }
+    #app canvas { display: block; }
+    #loading { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at 60% 40%, #f3b98a, #8a5a7a 55%, #2a2030); color: #fff7ee; transition: opacity 0.8s; z-index: 10; }
+    #loading.done { opacity: 0; pointer-events: none; }
+    #loading h1 { font-weight: 300; letter-spacing: 0.08em; margin: 0 0 0.6em; font-size: 28px; text-align: center; }
+    #loading p { margin: 0; opacity: 0.85; text-align: center; }
+    #ui { position: fixed; inset: 0; pointer-events: none; color: #fff7ee; z-index: 5; }
+    .panel { pointer-events: auto; background: rgba(40, 22, 40, 0.42); backdrop-filter: blur(8px); border: 1px solid rgba(255, 220, 190, 0.22); border-radius: 12px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); }
+    #title { position: absolute; left: 16px; top: 14px; }
+    #title h1 { margin: 0; font-size: 18px; font-weight: 500; letter-spacing: 0.04em; }
+    #title p { margin: 2px 0 0; font-size: 12px; opacity: 0.8; }
+    #side { position: absolute; right: 16px; top: 14px; display: flex; flex-direction: column; gap: 10px; align-items: stretch; width: 172px; }
+    #side h2 { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; }
+    .row { display: flex; flex-wrap: wrap; gap: 5px; }
+    button { font: inherit; font-size: 12px; color: #fff7ee; background: rgba(255, 230, 210, 0.12); border: 1px solid rgba(255, 220, 190, 0.25); border-radius: 8px; padding: 5px 9px; cursor: pointer; }
+    button:hover { background: rgba(255, 230, 210, 0.26); }
+    button.on { background: rgba(255, 196, 120, 0.55); border-color: rgba(255, 210, 150, 0.8); color: #2a1408; }
+    #mode { width: 100%; padding: 8px; font-size: 13px; font-weight: 600; background: rgba(255, 180, 100, 0.45); }
+    #hint { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); font-size: 12.5px; white-space: nowrap; }
+    #crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgba(255, 245, 230, 0.75); display: none; }
+    body.walking #crosshair { display: block; }
+    @media (max-width: 700px) { #hint { white-space: normal; width: 90%; text-align: center; } #side { width: 140px; } }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="ui">
+    <div id="title" class="panel"><h1>Chitin House</h1><p>Jellyfish district · above the cloud sea</p></div>
+    <div id="side">
+      <div class="panel"><button id="mode">Walk in (F)</button></div>
+      <div class="panel"><h2>Views</h2><div class="row" id="views"></div></div>
+      <div class="panel"><h2>Quality</h2><div class="row" id="quality"></div></div>
+    </div>
+    <div id="hint" class="panel"></div>
+    <div id="crosshair"></div>
+  </div>
+  <div id="loading"><div><h1>Chitin House</h1><p id="loading-text">Waking the jellyfish…</p></div></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

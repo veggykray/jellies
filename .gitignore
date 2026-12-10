@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dist-*/
+*.log
+.vite/
+.env
+.env.*
+!.env.example
+
+# hand-made backups and scratch
+*.bak
+*.tar
+.xfer/
+shots/
