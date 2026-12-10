@@ -113,16 +113,18 @@ export function pavingTextures(S = 1024) {
   });
 }
 
-// Jelly membrane vein net (emissive + alpha boost): fine branching veins and meridian ribs, tileable
+// Jelly membrane veins (emissive + alpha boost): flowing branching canals running mostly along v
+// (bell meridians), finer capillaries between them, tileable
 export function membraneTexture(S = 512) {
   return memo('memb' + S, () => {
-    const a = voronoi(6, 51, 1), b = voronoi(15, 52, 1), n = valueNoise2(53);
+    const n = valueNoise2(53), m = valueNoise2(54), k = valueNoise2(55);
+    const wrap = (x) => ((x % 1) + 1) % 1;
     return dataTexture(S, S, (u, v) => {
-      const wu = ((u + (n(u, v, 3) - 0.5) * 0.08) % 1 + 1) % 1, wv = ((v + (n(u + 0.5, v, 3) - 0.5) * 0.08) % 1 + 1) % 1;
-      const c1 = a(wu, wv), c2 = b(wu, wv);
-      const big = 1 - smoothstep(0.0, 0.05, c1.d2 - c1.d1), small = (1 - smoothstep(0.0, 0.04, c2.d2 - c2.d1)) * 0.55;
-      const rib = 1 - smoothstep(0.0, 0.025, Math.min(u, 1 - u));
-      const vein = clamp(Math.max(Math.max(big, small), rib), 0, 1);
+      const wu = wrap(u + (n.fbm(u, v, 2, 3) - 0.5) * 0.3), wv = wrap(v + (m.fbm(u, v, 3, 3) - 0.5) * 0.15);
+      const main = Math.pow(1 - Math.abs(2 * m.fbm(wu, wv, 3, 3) - 1), 14);
+      const cap = Math.pow(1 - Math.abs(2 * k.fbm(wrap(wu + 0.31), wrap(wv * 1.0 + 0.17), 8, 3) - 1), 18) * 0.5;
+      const rib = Math.pow(1 - smoothstep(0.0, 0.03, Math.min(u, 1 - u)), 1.5);
+      const vein = clamp(Math.max(main, cap, rib * 0.8), 0, 1);
       return [vein, vein, vein, 1];
     }, { repeat: true });
   });

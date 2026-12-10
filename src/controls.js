@@ -9,6 +9,7 @@ export const VIEWS = {
   door: { label: 'Doorway', pos: [2.4, 1.9, 7.6], target: [0, 1.9, -1] },
   interior: { label: 'Interior', pos: [0.9, 2.2, 0.4], target: [-0.6, 1.7, -5.8] },
   bridge: { label: 'Bridge', pos: [24.5, 3.4, 15.5], target: [1, 3.5, -2] },
+  sky: { label: 'Jellyfish', pos: [29.5, 2.4, 9.5], target: [300, 25, -470] },
   wide: { label: 'Wide', pos: [62, 20, 92], target: [2, -2, 0] },
   below: { label: 'Below', pos: [95, -95, 130], target: [0, -40, 0] },
 };

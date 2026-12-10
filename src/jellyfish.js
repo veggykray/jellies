@@ -162,7 +162,7 @@ export function makeJellyfish(o) {
 
   // bell: two passes (inside faces first, then outside) so the glassy layers sort cleanly
   const bellGeo = lathe(BELL, s, segs);
-  const mk = (side) => membraneMaterial({ color: o.bellColor, emissive: o.bellEmissive, opacity: o.bellOpacity ?? 0.06, fres: o.fres ?? 0.5, side, breath: o.breath ?? 0.004, repeat: o.veinRepeat || [36, 7] });
+  const mk = (side) => membraneMaterial({ color: o.bellColor, emissive: o.bellEmissive, opacity: o.bellOpacity ?? 0.06, fres: o.fres ?? 0.5, side, breath: o.breath ?? 0.004, repeat: o.veinRepeat || [24, 4] });
   const bellIn = new THREE.Mesh(bellGeo, mk(THREE.BackSide)); bellIn.renderOrder = 1; bellIn.name = 'bellInside';
   const bellOut = new THREE.Mesh(bellGeo, mk(THREE.FrontSide)); bellOut.renderOrder = 5; bellOut.name = 'bellOutside';
   group.add(bellIn, bellOut);
@@ -174,13 +174,13 @@ export function makeJellyfish(o) {
       pts.push(new THREE.Vector3(0, BELL[BELL.length - 1][1] * s, 0));
       ribs.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.16 * s, 4));
     }
-    const canalMat = new THREE.MeshBasicMaterial({ color: o.tentColor.clone().multiplyScalar(0.5), transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
+    const canalMat = new THREE.MeshBasicMaterial({ color: o.tentColor.clone().multiplyScalar(0.5), transparent: true, opacity: o.canalOpacity ?? 0.06, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
     const canals = new THREE.Mesh(mergeG(ribs), canalMat); canals.renderOrder = 4; canals.name = 'canals';
     group.add(canals);
   }
 
   // body: pearly mesoglea floor + underside, opaque
-  const memb = membraneTexture(512).clone(); memb.repeat.set(30, 5); memb.needsUpdate = true;
+  const memb = membraneTexture(512).clone(); memb.repeat.set(24, 3); memb.needsUpdate = true;
   const bodyMat = new THREE.MeshPhysicalMaterial({
     name: 'mesoglea', color: o.bodyColor, roughness: 0.45, metalness: 0.05, sheen: 0.4, sheenColor: new THREE.Color(1, 0.7, 0.8), sheenRoughness: 0.5,
     clearcoat: 0.4, clearcoatRoughness: 0.3, envMapIntensity: 0.5, iridescence: 0.6, iridescenceThicknessRange: [200, 600],
@@ -258,20 +258,20 @@ function miniCity(s, R, o) {
 // the main jellyfish around the platform + distant ones drifting
 export function buildJellyfish({ distant = 4 } = {}) {
   const main = makeJellyfish({
-    name: 'mainJelly', scale: 1, seed: 1, segs: 160, tentacles: 150, arms: 6, tentAlpha: 0.13,
-    bellColor: new THREE.Color(1.0, 0.86, 0.92), bellEmissive: new THREE.Color(0.30, 0.16, 0.24), bellOpacity: 0.045, fres: 0.42,
+    name: 'mainJelly', scale: 1, seed: 1, segs: 160, tentacles: 150, arms: 6, tentAlpha: 0.09,
+    bellColor: new THREE.Color(1.0, 0.86, 0.92), bellEmissive: new THREE.Color(0.2, 0.1, 0.16), bellOpacity: 0.04, fres: 0.42,
     bodyColor: new THREE.Color(0.4, 0.2, 0.3), bodyEmissive: new THREE.Color(0.6, 0.18, 0.34), tentColor: new THREE.Color(1.0, 0.6, 0.8),
   });
   const far = [
-    { pos: [-340, 25, -560], scale: 0.72, bell: [0.55, 0.95, 0.95], em: [0.12, 0.45, 0.5], body: [0.45, 0.72, 0.7], tent: [0.6, 1.0, 0.95], yaw: 0.4 },
-    { pos: [460, -15, -820], scale: 0.95, bell: [1.0, 0.72, 0.86], em: [0.5, 0.2, 0.35], body: [0.9, 0.6, 0.66], tent: [1.0, 0.7, 0.85], yaw: 1.3 },
+    { pos: [-210, 18, -330], scale: 0.8, bell: [0.55, 0.95, 0.95], em: [0.12, 0.45, 0.5], body: [0.45, 0.72, 0.7], tent: [0.6, 1.0, 0.95], yaw: 0.4 },
+    { pos: [300, 10, -470], scale: 0.85, bell: [1.0, 0.72, 0.86], em: [0.5, 0.2, 0.35], body: [0.9, 0.6, 0.66], tent: [1.0, 0.7, 0.85], yaw: 1.3 },
     { pos: [-900, 80, -1300], scale: 1.25, bell: [0.82, 0.72, 1.0], em: [0.3, 0.2, 0.55], body: [0.7, 0.6, 0.85], tent: [0.85, 0.75, 1.0], yaw: 2.1 },
     { pos: [820, 140, -260], scale: 0.45, bell: [1.0, 0.85, 0.7], em: [0.5, 0.3, 0.15], body: [0.9, 0.7, 0.55], tent: [1.0, 0.85, 0.65], yaw: 0.2 },
     { pos: [-620, -60, 380], scale: 0.6, bell: [0.6, 0.85, 1.0], em: [0.15, 0.3, 0.55], body: [0.55, 0.65, 0.85], tent: [0.7, 0.9, 1.0], yaw: 0.8 },
   ].slice(0, distant).map((d, i) => {
     const j = makeJellyfish({
-      name: 'farJelly' + i, scale: d.scale, seed: 30 + i * 7, segs: 72, tentacles: 90, arms: 4, city: true, breath: 0.012,
-      bellColor: new THREE.Color(...d.bell), bellEmissive: new THREE.Color(...d.em), bellOpacity: 0.1, fres: 0.65, veinRepeat: [14, 4],
+      name: 'farJelly' + i, scale: d.scale, seed: 30 + i * 7, segs: 72, tentacles: 90, arms: 4, city: true, breath: 0.012, canalOpacity: 0.2, tentAlpha: 0.22,
+      bellColor: new THREE.Color(...d.bell), bellEmissive: new THREE.Color(...d.em).multiplyScalar(1.6), bellOpacity: 0.16, fres: 0.75, veinRepeat: [14, 3],
       bodyColor: new THREE.Color(...d.body), bodyEmissive: new THREE.Color(...d.em).multiplyScalar(0.8), tentColor: new THREE.Color(...d.tent),
     });
     j.group.position.set(...d.pos); j.group.rotation.y = d.yaw;
