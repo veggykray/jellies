@@ -18,13 +18,39 @@ Then open **http://127.0.0.1:5210/** in Chrome or Edge.
 | | |
 |---|---|
 | **Orbit view** (default) | drag to orbit · scroll to zoom · right-drag to pan |
-| **Views** panel | Front, Roof, Doorway, Interior, Bridge, Jellyfish, Town, Streets, Ramp, Above, Wide, Below |
+| **Views** panel | Front, Roof, Doorway, Interior, Bridge, Jellyfish, Town, Streets, Ramp, Above, Wide, Below, Both jellies, Tunnel, In the tunnel, Plaza, Assembly hall, Assembly Bell |
 | **Walk in** button, or **F** / **Tab** | switch to first-person walking |
+| **Jellyfish** panel, or keys **1** / **2** | jump to the Chitin Quarter (1) or the Assembly Bell (2) |
 | Walking | W A S D to move · Shift to run · click to look with the mouse (Esc frees the mouse) or drag to look · arrow keys also work |
 
 When walking, the front door swings open as you approach it. You can go up the steps, into the house, and through the arch into the sleeping pod. You can also cross the bridge to the round platform. Walls, furniture and the shell balustrades stop you, so you can't walk off the edge.
 
 **Down to the town:** there's a gap in the balustrade on the left of the platform (looking from the house's front). A ramp with coral railings spirals from there down to the jellyfish floor. Down there a ring street runs round under the platform, with winding paved paths, glowing kerbs and lamps leading to each of the twelve buildings. Walk up the steps and the door swings open; every building has a furnished interior, and the towers have a spiral stair up to an upper floor. (A walkability check, `node tools/navcheck.mjs`, confirms that every door and every tower's upper floor can be reached on foot from the platform.)
+
+## The Assembly Bell and the tunnel (round 6)
+
+A second jellyfish, **the Assembly Bell**, floats about 140 m away with a deep teal bell. A walkable
+**tunnel** joins the two: from the town floor of the Chitin Quarter, follow the jetty to the doorway in the
+bell wall, and an iris door opens as you approach. Inside the translucent, veined tube a paved walkway with
+glowing beads along its edges sags gently across the gap, swaying very slightly, with tendrils hanging
+underneath. A second iris door lets you into the Assembly Bell.
+
+The Assembly Bell's plaza is ringed with tendril lamps and planters. In the middle stands the **Assembly
+Hall**, a huge ribbed dome. Inside, four tiers of shell seating ring a central glowing pool with a "voice"
+lens over it. There's a speaker's dais, banners and drapes, and a gallery round the back. Around the plaza:
+
+| Building | Type | Inside |
+|---|---|---|
+| Speaker's Spire | tower | robing room and a stair up to a speaking balcony with a gong |
+| Cloakroom | dome | cloak racks, hooks, benches, a mirror |
+| Greeting Pod | dome | a welcome counter, a ring of seats for waiting, refreshments |
+| Scribes' Room | hall | rows of writing desks and walls of scroll shelves |
+| Archive Tower | tower | a reading table below; shelves of records round the top floor |
+| Council House | dome | a round council table for the elders and a staff of office |
+| Refectory | hall | a kitchen and long tables for the assembly |
+
+Only the jellyfish you're in has its full town; the other one shows a lightweight stand-in. The Assembly
+Bell's town is built the first time you go there (a small "Building…" note shows for a moment).
 
 ## The town (12 buildings)
 
@@ -76,8 +102,10 @@ src/jellyfish.js           bell (net-veined pearly membrane, scalloped rim), bod
                            distant jellyfish with mini cities; glowing tendrils for platform edges
 src/platform.js            paved island, ribbed bridge, round platform + shelter, clutter, walking areas
 src/props.js               alien street props: sealed seed pods, tendril lamps, coral-rib balustrades, shell pots
-src/jellies.js             the list of jellyfish in the scene (today: the Chitin Quarter) and their 12 buildings
-src/jelly.js               buildJelly(): one jellyfish + platform + hero house + town + streets + interiors + walking rules
+src/jellies.js             the list of jellyfish (the Chitin Quarter and the Assembly Bell), their buildings, and the tunnels
+src/jelly.js               buildJelly(): one jellyfish + platform + hero house + town + streets + interiors + walking rules;
+                           builds its full town only when it's the active jelly, otherwise shows a stand-in
+src/tunnel.js              buildTunnel(fromDoor, toDoor): the walkable swaying tube, jetties, iris doors, walking rules
 src/district.js            the town: every building batched per material, near/far detail, opening doors
 src/streets.js             the ramp down from the platform, the ring street, paths to every door, lamps and kerbs
 src/interiors.js           shows only the nearest interior, builds interiors on approach, lends them the two lights
@@ -109,7 +137,9 @@ tools/round4.mjs           screenshots inside every town building (node tools/ro
 tools/round5.mjs           every interior from two angles (both floors of towers), the glow hot spots up close,
                            and the outdoor views (node tools/round5.mjs shots/round5/after; Q=medium for Medium)
 tools/shadowcheck.mjs      walks up to a doorway in steps, AO on and off, to catch stale or swimming shadows
-tools/navcheck.mjs         walkability check: can you reach every door and upper floor on foot?
+tools/navcheck.mjs         walkability check: can you reach every door and upper floor on foot, in both jellies (through the tunnel)?
+tools/round6.mjs           round 6 screenshots: both jellies, the tunnel, the plaza, the Assembly Hall and every jelly-2 room
+tools/tunnelwalk.mjs       walks through the tunnel with the keyboard, logging position, active jelly, doors and frame times
 ROADMAP.md                 the plan for more themed jellyfish, tunnels between them, and keeping it fast
 ```
 

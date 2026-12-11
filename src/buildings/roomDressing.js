@@ -367,6 +367,13 @@ const THEMES = {
   lampkeeper: { wall: [W('chests', 2), W('basket', 2), W('jars', 2), W('sacks', 1), W('tools', 1)], floor: [CART, PREP], decor: ['shelf', 'plaque'], hang: 'pods', garland: false, goods: 'pods', focal: CART },
   lookout: { wall: [W('rope', 2), W('chests', 2), W('water', 1.5), W('sacks', 1.5), W('tools', 1)], floor: [CHART, SEATING], decor: ['plaque', 'herbs', 'shelf'], hang: 'cloth', garland: true, goods: 'scrolls', focal: CHART },
   rookery: { wall: [W('sacks', 3), W('nest', 2.5), W('basket', 1.5), W('rope', 1)], floor: [NESTS, NESTS], decor: ['herbs', 'plaque'], hang: 'herbs', garland: false, goods: 'curios' },
+  // the Assembly Bell's civic rooms
+  speaker: { wall: [W('scrolls', 3), W('chests', 2), W('cushions', 1), W('water', 1), W('stool', 1)], floor: [READING, SEATING], decor: ['tapestry', 'plaque', 'shelf'], hang: 'cloth', garland: true, goods: 'scrolls', focal: READING },
+  cloakroom: { wall: [W('bolts', 2.5), W('basket', 2), W('chest', 2), W('stool', 1.5), W('cushions', 1)], floor: [SEATING], decor: ['tapestry', 'plaque', 'tapestry'], hang: 'cloth', garland: true, goods: 'goods' },
+  greeting: { wall: [W('jars', 2), W('basket', 2), W('fungi', 2), W('water', 1.5), W('stool', 1), W('cushions', 1)], floor: [GOODS_TABLE, SEATING], decor: ['tapestry', 'shelf', 'herbs', 'plaque'], hang: 'pods', garland: true, goods: 'pots' },
+  scribes: { wall: [W('scrolls', 3), W('chests', 2), W('jars', 1.5), W('stool', 1), W('basket', 1)], floor: [CHART, READING], decor: ['shelf', 'plaque', 'tapestry'], hang: 'pods', garland: false, goods: 'scrolls', focal: CHART },
+  archive: { wall: [W('scrolls', 3), W('chests', 2.5), W('jars', 1)], floor: [READING, CHART], decor: ['shelf', 'plaque'], hang: 'pods', garland: false, goods: 'scrolls', focal: CHART },
+  council: { wall: [W('scrolls', 2), W('jars', 1.5), W('chests', 1.5), W('water', 1), W('cushions', 1), W('fungi', 1)], floor: [READING], decor: ['tapestry', 'plaque', 'tapestry', 'shelf'], hang: 'cloth', garland: true, goods: 'curios' },
 };
 
 /* ================================================================== placement */
@@ -438,7 +445,7 @@ export function dressRoom(k) {
 
     // 3. open floor: one or two clusters where there's room
     let want = b.spec.type === 'hall' ? 3 : lv === 0 ? 2 : 1;
-    for (let tries = 0; tries < 12 && want > 0; tries++) {
+    for (let tries = 0; tries < 12 && want > 0 && th0.floor.length; tries++) {
       const cl = th0.floor[(placed.floor + tries) % th0.floor.length];
       const p = spot(T ? cl.r * 0.8 : cl.r, 10);
       if (!p) continue;

@@ -8,10 +8,14 @@ import * as THREE from 'three';
 const PREBUILD = 30, BUILD_GAP = 0.35; // metres; seconds between lazy builds
 
 export class InteriorManager {
-  /** parent: the group interiors are added to; lights: the shared real lights; heroAnchors: their home spots */
-  constructor(parent, lights) {
-    this.parent = parent; this.lights = lights;
-    this.home = lights.map((l) => ({ pos: l.position.clone(), intensity: l.intensity, distance: l.distance }));
+  /**
+   * parent: the group interiors are added to; lights: the shared real lights (they live in jelly 1's
+   * group); offset: this jelly's position minus jelly 1's, so another jellyfish's rooms can borrow them;
+   * home: where the lights rest when no interior needs them (the hero house's chandelier and pod lamp)
+   */
+  constructor(parent, lights, { offset = null, home = null } = {}) {
+    this.parent = parent; this.lights = lights; this.offset = offset;
+    this.home = home || lights.map((l) => ({ pos: l.position.clone(), intensity: l.intensity, distance: l.distance }));
     this.slots = []; this.active = null; this.sinceBuild = 1; this.onBuilt = null;
     this.builtCount = 0;
   }
@@ -64,9 +68,18 @@ export class InteriorManager {
     const a = this.active, anchors = a && !a.hero ? a.interior.lights : null;
     this.lights.forEach((l, i) => {
       const h = anchors ? anchors[i] : this.home[i];
-      if (h) { l.position.copy(h.pos); l.intensity = h.intensity; l.distance = h.distance; }
+      if (h) { l.position.copy(h.pos); if (anchors && this.offset) l.position.add(this.offset); l.intensity = h.intensity; l.distance = h.distance; }
       else l.intensity = 0;
     });
+  }
+
+  /** hide whatever is showing and hand the lights back (when you leave this jellyfish) */
+  release() {
+    if (this.active?.interior) this.active.interior.group.visible = false;
+    const had = this.active !== null; this.active = null;
+    for (const s of this.slots) s.dist = Infinity;
+    if (had) this.placeLights();
+    return had;
   }
 
   /** is the camera inside any building? (used to skip far-away scenery) */

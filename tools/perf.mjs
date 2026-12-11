@@ -10,7 +10,9 @@ const VIEWS = (process.env.VIEWS || 'wide,front,interior,bed,town,streets,hall,t
 const QS = (process.env.QS || 'low,medium,high').split(',');
 const SECS = +(process.env.SECS || 3);
 // the bed view: standing in the main room looking through the arch into the sleeping pod
-const SPECIAL = { bed: { walk: [0.3, -2.4, -1.18, -0.2] }, hall: { inside: 'hearth' }, tower: { inside: 'stargazer' } };
+const SPECIAL = { bed: { walk: [0.3, -2.4, -1.18, -0.2] }, hall: { inside: 'hearth' }, tower: { inside: 'stargazer' },
+  // round 6: the Assembly Bell (jelly 2) and the tunnel
+  gallery: { gallery: 'assembly' }, council: { inside: 'council' } };
 
 const browser = await chromium.launch({
   channel: process.env.CHANNEL || 'msedge', headless: true,
@@ -36,7 +38,13 @@ for (const q of QS) {
       const vx = (dx - cx) / l, vz = (dz - cz) / l;
       window.__app.walk(cx + vx * l * 0.55, cz + vz * l * 0.55, Math.atan2(vx, vz), -0.1, b.base + 0.3);
     }, sp.inside);
+    else if (sp?.gallery) await page.evaluate((id) => { // the Assembly Hall's back gallery, looking across the tiers
+      const b = window.__app.building(id), [cx, , cz] = b.center, [dx, , dz] = b.door, l = Math.hypot(dx - cx, dz - cz);
+      const vx = (dx - cx) / l, vz = (dz - cz) / l;
+      window.__app.walk(cx - vx * 12.2 + vz * 2, cz - vz * 12.2 - vx * 2, Math.atan2(-vx, -vz) + 0.15, -0.12, b.base + 2.6);
+    }, sp.gallery);
     else await page.evaluate((k) => window.__app.view(k), v);
+    await page.waitForFunction(() => window.__app.switching?.() !== true, null, { timeout: 60000 }); // a jelly's town still building
     await page.waitForTimeout(1500); // let shaders compile and shadows settle
     const r = await page.evaluate(async (secs) => {
       const t = []; let last = performance.now(); const end = last + secs * 1000;

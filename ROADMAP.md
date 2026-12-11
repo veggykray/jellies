@@ -18,7 +18,7 @@ props come out different), and its own set of buildings built from the shared ki
 | # | Jelly | What's in it | Colours | New pieces it needs |
 |---|---|---|---|---|
 | 1 | **The Chitin Quarter** (done) | homes, towers, workshop, kitchen, trading hall | pink-gold bell, amber body | (built) |
-| 2 | **The Assembly Bell** | one huge domed meeting hall in tiered shell seating round a central glowing pool, plus a speaker's spire and two antechambers | deep teal bell, pearl ribs | big-span hall shell (ribbed vault), tiered seating ring, a "voice" lens over the pool |
+| 2 | **The Assembly Bell** (done, round 6) | one huge domed meeting hall in tiered shell seating round a central glowing pool, plus a speaker's spire and two antechambers | deep teal bell, pearl ribs | big-span hall shell (ribbed vault), tiered seating ring, a "voice" lens over the pool |
 | 3 | **The Temple of the Tide** | a tall spiral temple, shrine pods round a reflecting basin, a processional path winding up the bell wall | violet-indigo bell, silver veins | spiral ramp kit (reuse the tower stair maths at large scale), altar, hanging censers, wall frescos as glowing vein patterns |
 | 4 | **The Playground Bell** | soft play structures: bouncy membrane trampolines, slide tubes, swing pods, a climbing ribcage | candy pink / mint bell | translucent tube slides (reuse tentacle shader), springy pads with a wobble shader, swinging pods (shader sway, no physics) |
 | 5 | **The Drift Bazaar** (idea) | a market of stalls under canopy plates, hanging goods, a central food court | saffron / bronze bell | stall kit (counter + canopy + hanging goods, from the trading hall pieces), awnings, crowds of crates |
@@ -26,9 +26,9 @@ props come out different), and its own set of buildings built from the shared ki
 | 7 | **The Lantern Library** (idea) | shelves spiralling up a tall hollow tower, reading pods, scroll lifts | warm amber bell | tall-tower interior with several floors, shelf walls (instanced books/scrolls), lift baskets |
 | 8 | **The Steam Baths** (idea) | warm pools in shell basins, steam, changing pods | cool aqua bell | water material (reuse `water` from the kit), soft particle steam, tiled pool shells |
 
-Order suggestion: Assembly, Temple, Playground first (the three Steve named), then Bazaar, Hatchery, Library, Baths.
+Order suggestion: Assembly (done), Temple, Playground first (the three Steve named), then Bazaar, Hatchery, Library, Baths.
 
-## Walkable tunnels between jellies
+## Walkable tunnels between jellies (done, round 6: `src/tunnel.js`)
 
 The jellies hang near each other and are joined by **organic tunnels**: translucent, veined, softly
 glowing tubes that sag and sway a little, like the connecting tissue between two jellyfish.
@@ -69,6 +69,15 @@ The rule that worked for round 4 scales up: **only what you're near is detailed.
 
 So with 6 jellies: about 170 + 5 × 8 + 2 tunnels × 6 ≈ 222 calls, and about 1.1 M + 0.3 M + 0.08 M ≈ 1.5 M
 triangles, the very top of the budget, so stand-ins should aim lower than 60 k where possible.
+
+## Before adding jelly 3 (from round 6)
+
+- Trim the stand-in (128 k triangles, guide 60 k): fewer plate rows and a coarser shell at the far level.
+- Merge the tunnel's hoops, rails and beads into one mesh (12 calls now, guide 6).
+- Build rooms in slices over several frames, so arriving on a plaza doesn't cause small hitches.
+- A new jelly needs: an entry in `JELLIES` in `src/jellies.js` (theme, seed, position, buildings, spawn), a
+  `TUNNELS` entry joining it to a neighbour, room recipes for any new building functions, and a key/button
+  (added automatically from the list).
 
 ## Smaller next steps for the Chitin Quarter
 

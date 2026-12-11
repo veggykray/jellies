@@ -39,12 +39,23 @@ export const TYPES = {
     door: { w: 0.92, spring: 1.6, top: 2.6 },
     windows: [{ y: 1.7, n: 7, r: 0.4, from: 0.8, to: TAU - 0.8 }],
   },
+  // the Assembly Hall (jelly 2): a hall kept as the 'hall' type for rooms and walking, but a taller,
+  // wider vault with five rows of plates, a grand door and two bands of high windows (the lower
+  // walls are hidden behind the tiered seating inside)
+  assembly: {
+    profile: [[0, 6.9], [0.5, 6.8], [1.6, 6.45], [2.9, 5.85], [4.0, 5.0], [4.85, 3.95], [5.35, 2.85], [5.6, 1.7], [5.65, 0.6], [5.6, 0]], eave: 2.95,
+    rows: [{ n: 7, s0: 0, s1: 0.22, lift: 0.1 }, { n: 12, s0: 0.15, s1: 0.4, lift: 0.12, spine: 0.16, spineEvery: 2 }, { n: 18, s0: 0.32, s1: 0.6, lift: 0.14 }, { n: 24, s0: 0.52, s1: 0.82, lift: 0.16, spine: 0.16, spineEvery: 3 }, { n: 30, s0: 0.74, s1: 1.06, lift: 0.28, spine: 0.2, spineEvery: 2, rib: 1.2 }],
+    door: { w: 1.35, spring: 2.3, top: 3.9 },
+    windows: [{ y: 5.0, n: 11, r: 0.85, from: 0.55, to: TAU - 0.55 }],
+    nu: 260, nv: 110,
+    ribs: 11, // great buttress ribs from the ground up under the plates, between the windows
+  },
 };
 
-/** spec: { id, type, fn, th, d, s, seed } in jelly space */
+/** spec: { id, type, shape?, fn, th, d, s, seed } in jelly space (shape picks the profile; default = type) */
 export function buildDistrictBuilding(spec) {
   const R = rng(spec.seed);
-  const T = TYPES[spec.type], s = spec.s;
+  const T = TYPES[spec.shape || spec.type], s = spec.s;
   const profile = T.profile.map(([r, y]) => [r * s, y * s]);
   const R0 = profile[profile.length - 1][0];
   const cx = Math.sin(spec.th) * spec.d, cz = Math.cos(spec.th) * spec.d;
@@ -95,8 +106,8 @@ export function buildDistrictBuilding(spec) {
   far.plate.push(PF.plates); far.rib.push(...PF.ribs);
 
   /* ---------------- shell */
-  near.body.push(buildShell(car, { openings, nu: spec.type === 'hall' ? 150 : 128, nv: spec.type === 'tower' ? 96 : 56 }));
-  far.body.push(buildShell(car, { nu: 40, nv: spec.type === 'tower' ? 34 : 22, t0: Math.max(0.002, tE * 0.6) }));
+  near.body.push(buildShell(car, { openings, nu: T.nu ?? (spec.type === 'hall' ? 150 : 128), nv: T.nv ?? (spec.type === 'tower' ? 96 : 56) }));
+  far.body.push(buildShell(car, { nu: T.nu ? 64 : 40, nv: spec.type === 'tower' ? 34 : T.nu ? 30 : 22, t0: Math.max(0.002, tE * 0.6) }));
 
   /* ---------------- framed openings, glass, spokes */
   near.rib.push(tube(openingPath(car, grownOpening(door, 0.07), -WALL / 2, 64), 0.18, 64, 10, false));
@@ -119,7 +130,18 @@ export function buildDistrictBuilding(spec) {
   /* ---------------- crown horn, buttress roots, brow over the door */
   near.ribDark.push(...crown(car, 1.2 * s, 0.1 * s, R));
   far.rib.push(crown(car, 1.2 * s, 0.1 * s, R)[0]);
-  for (const th of [0.75, -0.8, 2.0, -2.1, 3.1]) near.body.push(buttress(car, th + (R() - 0.5) * 0.3, 0.75 + s * 0.2));
+  if (T.ribs) {
+    // a big-span vault: great ribs rise from the plinth, between the windows, and run up under the plates
+    for (let k = 0; k <= T.ribs; k++) {
+      const th = lerp(0.55, TAU - 0.55, (k - 0.5) / (T.ribs - 1));
+      if (k === 0 || k === T.ribs) continue;
+      const pts = []; for (let i = 0; i <= 24; i++) pts.push(car.S(th, lerp(0.995, tE * 0.85, i / 24), 0.1 + 0.12 * Math.sin((i / 24) * Math.PI)));
+      const g = tube(pts, 0.26 * s / 2.45 * 1.6, 48, 9, false, (t) => 1.25 - t * 0.55);
+      near.rib.push(g); far.rib.push(tube(pts, 0.26 * s / 2.45 * 1.6, 16, 6, false, (t) => 1.25 - t * 0.55));
+      near.body.push(buttress(car, th, 1.6));
+    }
+    for (const th of [-0.42, 0.42]) near.body.push(buttress(car, th, 1.4));
+  } else for (const th of [0.75, -0.8, 2.0, -2.1, 3.1]) near.body.push(buttress(car, th + (R() - 0.5) * 0.3, 0.75 + s * 0.2));
   const brow = doorBrow(car, door, R);
   near.body.push(...brow.body); near.plate.push(brow.plates); near.rib.push(...brow.ribs);
 

@@ -13,22 +13,32 @@ import { caster, bakeStatic, GlowSprites } from './optimize.js';
 
 const TAU = Math.PI * 2;
 const RAMP_HALF = 1.3, RAMP_WALK = 0.92;
+export const JETTY_R0 = 35.5; // tunnel jetties start this far from the middle of a jellyfish (see tunnel.js)
 const pol = (th, r, y = 0) => new THREE.Vector3(Math.sin(th) * r, y, Math.cos(th) * r);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** the angular half-width of the gap the ramp needs in the platform balustrade */
 export const rampGap = (ramp) => ({ th: ramp.th0, half: (RAMP_HALF + 0.35) / MAIN_R(ramp.th0) });
 
-export function buildStreets({ ramp, ring, buildings, seed = 7 }) {
+/**
+ * ramp: { th0, sweep, r1 } or null (no platform above);  ring: { r, half } (a ring street) or null;
+ * plaza: { r } (a paved plaza from the middle out to r) or null;  exits: angles where a paved path runs
+ * out to a tunnel jetty at the bell wall
+ */
+export function buildStreets({ ramp = null, ring = null, plaza = null, exits = [], buildings, seed = 7 }) {
   const M = materials(), R = rng(seed);
   const group = new THREE.Group(); group.name = 'streets';
   const bag = newBag();
   const blockers = []; // { x, z, r, y }
-  const glows = new GlowSprites(80);
+  const glows = new GlowSprites(120);
+  const beadsPlaza = [];
   const lampGlow = new THREE.Color(1.0, 0.62, 0.38);
 
+  const ribs = [];
+  let rampSurface = null, rampOut = {}, rampFootTh = null, TH0 = 0;
   /* ================================================================ the spiral ramp */
-  const TH0 = ramp.th0, Redge = MAIN_R(TH0);
+  if (ramp) {
+  TH0 = ramp.th0; const Redge = MAIN_R(TH0);
   const ctrl = [pol(TH0, Redge - 1.6), pol(TH0, Redge + 0.6), pol(TH0 - 0.06, Redge + 2.2), pol(TH0 - 0.2, 18.6)];
   for (let k = 0; k <= 8; k++) ctrl.push(pol(TH0 - 0.4 - (ramp.sweep - 0.4) * (k / 8), lerp(19.6, ramp.r1, k / 8)));
   ctrl.push(pol(TH0 - ramp.sweep - 0.06, ramp.r1));
@@ -58,7 +68,6 @@ export function buildStreets({ ramp, ring, buildings, seed = 7 }) {
   const deckMesh = new THREE.Mesh(deck, M.paving); deckMesh.receiveShadow = true;
   const beamMesh = caster(new THREE.Mesh(beam, M.body)); beamMesh.receiveShadow = true;
   group.add(deckMesh, beamMesh);
-  const ribs = [];
   for (const sd of [-1, 1]) {
     const edge = []; for (let i = 0; i <= 120; i++) { const { p, side } = frame(uv(i / 120)); edge.push(p.clone().addScaledVector(side, sd * 1.42).add(new THREE.Vector3(0, -0.02, 0))); }
     ribs.push(tube(edge, 0.12, 240, 8));
@@ -90,12 +99,33 @@ export function buildStreets({ ramp, ring, buildings, seed = 7 }) {
     if (u < 0.5 && Math.hypot(q.x, q.z) > MAIN_R(Math.atan2(q.x, q.z)) - 0.5) continue;
     lamp(q.x, q.z, Math.atan2(-side.x * sd, -side.z * sd), 3.1, ground);
   }
+  rampFootTh = Math.atan2(curve.getPointAt(1).x, curve.getPointAt(1).z);
+  const samples = pts.map((p, i) => ({ u: i / N, x: p.x, z: p.z }));
+  rampSurface = (x, z) => {
+    let best = 1e9, bu = 0;
+    for (let i = 0; i < samples.length; i += 3) { const s = samples[i], d = (s.x - x) ** 2 + (s.z - z) ** 2; if (d < best) { best = d; bu = i; } }
+    for (let i = Math.max(0, bu - 3); i <= Math.min(samples.length - 1, bu + 3); i++) { const s = samples[i], d = (s.x - x) ** 2 + (s.z - z) ** 2; if (d < best) { best = d; bu = i; } }
+    if (Math.sqrt(best) > RAMP_WALK) return null;
+    return yAt(samples[bu].u);
+  };
+  rampOut = { rampCurve: curve, rampYAt: yAt, rampTop: frame(uVis + 0.03).p, rampFoot: frame(1).p };
+  }
 
-  /* ================================================================ the ring street */
-  const ringN = 300, RR = ring.r, RH = ring.half;
-  const ringGeo = gridGeometry(ringN, 3, (u, v) => { const th = u * TAU, r = RR + (v - 0.5) * 2 * RH; return pol(th, r, floorAt(r) + 0.035); }, { closeU: true });
-  planarUV(ringGeo, 2.6);
-  const pave = [ringGeo];
+  /* ================================================================ the ring street, or a plaza */
+  const RR = ring ? ring.r : plaza.r, RH = ring ? ring.half : 0;
+  const pave = [];
+  if (ring) {
+    const ringGeo = gridGeometry(300, 3, (u, v) => { const th = u * TAU, r = RR + (v - 0.5) * 2 * RH; return pol(th, r, floorAt(r) + 0.035); }, { closeU: true });
+    planarUV(ringGeo, 2.6); pave.push(ringGeo);
+  }
+  if (plaza) {
+    // a round plaza: paving from under the middle building out to the edge, with a ring of inlaid
+    // glowing studs, planters of glow plants and seed pods, and lamps round the rim
+    const r0 = 8;
+    const pg = gridGeometry(200, 8, (u, v) => { const th = u * TAU, r = lerp(r0, RR, v); return pol(th, r, floorAt(r) + 0.035); }, { closeU: true });
+    planarUV(pg, 2.6); pave.push(pg);
+    for (const rs of [RR - 2.2]) for (let i = 0; i < 64; i++) { const th = (i / 64) * TAU, q = pol(th, rs, floorAt(rs) + 0.05); const st = new THREE.SphereGeometry(0.07, 8, 5); st.scale(1, 0.5, 1); st.translate(q.x, q.y, q.z); beadsPlaza.push(st); }
+  }
 
   /* ================================================================ paths to every door */
   const spurAngles = [];
@@ -135,25 +165,50 @@ export function buildStreets({ ramp, ring, buildings, seed = 7 }) {
       blockers.push({ x: cp.x, z: cp.z, r: 0.5, y: cy });
     }
   }
-  const paveMesh = new THREE.Mesh(merge(pave), M.paving); paveMesh.receiveShadow = true; paveMesh.name = 'streetPaving';
-  group.add(paveMesh, new THREE.Mesh(merge(beads), M.glowTeal));
+  /* ================================================================ paths out to the tunnel jetties */
+  const exitSpurs = [];
+  for (const th of exits) {
+    const r1 = JETTY_R0 + 0.4, A = pol(th, RR + RH * 0.3), B = pol(th, r1), HW = 1.3;
+    const at = (t) => { const p = A.clone().lerp(B, t); p.y = floorAt(Math.hypot(p.x, p.z)) + 0.045; return p; };
+    const g = gridGeometry(3, 30, (a, v) => { const p = at(v), sd = pol(th + Math.PI / 2, 1); return p.addScaledVector(sd, (a - 0.5) * 2 * HW * (1 + 0.3 * smoothstep(0.8, 1, v))); }, { flip: true });
+    planarUV(g, 2.6); pave.push(g);
+    exitSpurs.push({ th, half: (HW + 0.6) / RR });
+    for (let k = 1; k < 16; k++) for (const sd of [-1, 1]) {
+      const q = at(k / 16).addScaledVector(pol(th + Math.PI / 2, 1), sd * (HW + 0.12));
+      const s2 = new THREE.SphereGeometry(0.06, 8, 6); s2.scale(1, 0.7, 1); s2.translate(q.x, q.y + 0.02, q.z); beads.push(s2);
+    }
+    for (const sd of [-1, 1]) { const q = at(0.5).addScaledVector(pol(th + Math.PI / 2, 1), sd * (HW + 0.9)); lamp(q.x, q.z, th + Math.PI / 2 * (sd > 0 ? -1 : 1), 3.0, floorAt(Math.hypot(q.x, q.z))); }
+  }
+  spurAngles.push(...exitSpurs);
 
-  // curbs round the ring, open where paths and the ramp join
-  const rampFootTh = Math.atan2(curve.getPointAt(1).x, curve.getPointAt(1).z);
-  const open = (th, r) => spurAngles.some((s) => r > RR && Math.abs(wrap(th - s.th)) < s.half) || (r < RR && Math.abs(wrap(th - (rampFootTh + 0.2))) < 0.45);
-  for (const r of [RR - RH - 0.05, RR + RH + 0.05]) {
+  const paveMesh = new THREE.Mesh(merge(pave), M.paving); paveMesh.receiveShadow = true; paveMesh.name = 'streetPaving';
+  group.add(paveMesh, new THREE.Mesh(merge([...beads, ...beadsPlaza]), M.glowTeal));
+
+  // curbs round the ring (or the plaza's edge), open where paths and the ramp join
+  const open = (th, r) => spurAngles.some((s) => r > RR && Math.abs(wrap(th - s.th)) < s.half) || (rampFootTh !== null && r < RR && Math.abs(wrap(th - (rampFootTh + 0.2))) < 0.45);
+  for (const r of ring ? [RR - RH - 0.05, RR + RH + 0.05] : [RR + 0.05]) {
     let run = [];
     const flush = () => { if (run.length > 3) ribs.push(tube(run, 0.07, run.length * 2, 6)); run = []; };
     for (let i = 0; i <= 360; i++) { const th = (i / 360) * TAU; if (open(th, r)) { flush(); continue; } run.push(pol(th, r, floorAt(r) + 0.05)); }
     flush();
   }
-  // lamps round the ring, alternating sides, skipping paths and the ramp foot
+  // lamps round the ring, alternating sides (round a plaza: just inside its edge), skipping paths and the ramp foot
   for (let k = 0; k < 22; k++) {
-    const th = (k / 22) * TAU + 0.07, out = k % 2 === 0, r = out ? RR + RH + 0.75 : RR - RH - 0.75;
+    const th = (k / 22) * TAU + 0.07, out = ring ? k % 2 === 0 : false, r = out ? RR + RH + 0.75 : RR - RH - 0.75;
     if (open(th, out ? RR + 0.1 : RR - 0.1) || spurAngles.some((s) => Math.abs(wrap(th - s.th)) < s.half + 0.05)) continue;
-    if (!out && Math.abs(wrap(th - (TH0 - ramp.sweep * 0.7))) < ramp.sweep * 0.45) continue; // under the ramp
+    if (ramp && !out && Math.abs(wrap(th - (TH0 - ramp.sweep * 0.7))) < ramp.sweep * 0.45) continue; // under the ramp
     const p = pol(th, r);
     lamp(p.x, p.z, th + (out ? Math.PI : 0), 2.8 + R() * 0.5, floorAt(r));
+  }
+  // plaza planters: glow plants and seed pods in pairs between the lamps
+  if (plaza) for (let k = 0; k < 11; k++) {
+    const th = (k / 11) * TAU + 0.21, r = RR - 3.6;
+    if (spurAngles.some((s) => Math.abs(wrap(th - s.th)) < s.half + 0.12)) continue;
+    const p = pol(th, r), y = floorAt(r);
+    const ring2 = new THREE.TorusGeometry(0.75, 0.1, 6, 24); ring2.rotateX(Math.PI / 2); ring2.translate(p.x, y + 0.12, p.z); ribs.push(ring2);
+    if (k % 2) group.add(glowPlant(new THREE.Vector3(p.x, y, p.z), R, M, 1.0));
+    else { seedPod(bag, new THREE.Vector3(p.x, y, p.z), 0.8, R, { rotY: R() * TAU, glow: k % 4 ? 'glowT' : 'glowP' }); }
+    blockers.push({ x: p.x, z: p.z, r: 0.9, y });
   }
 
   group.add(new THREE.Mesh(merge(ribs), M.rib));
@@ -169,18 +224,11 @@ export function buildStreets({ ramp, ring, buildings, seed = 7 }) {
   }
 
   /* ================================================================ walking */
-  const samples = pts.map((p, i) => ({ u: i / N, x: p.x, z: p.z }));
-  const rampSurface = (x, z) => {
-    let best = 1e9, bu = 0;
-    for (let i = 0; i < samples.length; i += 3) { const s = samples[i], d = (s.x - x) ** 2 + (s.z - z) ** 2; if (d < best) { best = d; bu = i; } }
-    for (let i = Math.max(0, bu - 3); i <= Math.min(samples.length - 1, bu + 3); i++) { const s = samples[i], d = (s.x - x) ** 2 + (s.z - z) ** 2; if (d < best) { best = d; bu = i; } }
-    if (Math.sqrt(best) > RAMP_WALK) return null;
-    return yAt(samples[bu].u);
-  };
-  const floorSurface = (x, z) => { const d = Math.hypot(x, z); return d > 17.5 && d < 41 ? floorAt(d) : null; };
+  const rMin = ramp ? 17.5 : 0; // under the platform the floor is out of reach
+  const floorSurface = (x, z) => { const d = Math.hypot(x, z); return d > rMin && d < 41 ? floorAt(d) : null; };
   const blocked = (x, z, g) => {
     for (const b of blockers) if (Math.abs(g - b.y) < 1.2 && (x - b.x) ** 2 + (z - b.z) ** 2 < b.r * b.r) return true;
     return false;
   };
-  return { group, surfaces: [rampSurface, floorSurface], blocked, rampCurve: curve, rampYAt: yAt, rampTop: frame(uVis + 0.03).p, rampFoot: frame(1).p };
+  return { group, surfaces: [rampSurface, floorSurface].filter(Boolean), blocked, ...rampOut };
 }

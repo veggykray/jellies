@@ -6,10 +6,12 @@
 import * as THREE from 'three';
 import { materials } from './materials/library.js';
 import { buildDistrictBuilding } from './buildings/districtBuilding.js';
-import { clean, mergeGeometries } from './util.js';
+import { clean, merge, mergeGeometries } from './util.js';
 import { caster } from './optimize.js';
 
 const NEAR_IN = 22, NEAR_OUT = 25; // metres: near detail inside NEAR_IN, back to far beyond NEAR_OUT
+// (big buildings switch earlier: within their own radius + NEAR_PAD)
+const NEAR_PAD = 14;
 // ...and only once you're down among the buildings: from the platform (about 9 m up) they're far below
 // and mostly hidden by it, so the cheap level is plenty
 const LOW_IN = -2.5, LOW_OUT = -1.5; // camera height (jelly space) to switch near detail on / off
@@ -29,9 +31,32 @@ function mergeIndexed(list, keepColor) {
   return m;
 }
 
+/** every building's geometry and walking data (cheap to keep; nothing is on the GPU yet) */
+export function buildDistrictBuildings(specs) { return specs.map((sp) => buildDistrictBuilding(sp)); }
+
+/**
+ * A district's stand-in, for when you're in another jellyfish: every building's far level and plinth
+ * merged into one mesh per material (about five draw calls for the whole town).
+ */
+export function buildDistrictStandIn(buildings) {
+  const M = materials();
+  const MAT = { body: M.body, plate: M.plate, rib: M.rib, paving: M.paving, glowWarm: M.glowWarm };
+  const lists = {};
+  for (const b of buildings) for (const level of ['always', 'far']) for (const [mat, list] of Object.entries(b[level])) (lists[mat] ||= []).push(...list);
+  const group = new THREE.Group(); group.name = 'districtStandIn';
+  for (const [mat, list] of Object.entries(lists)) {
+    if (!list.length || !MAT[mat]) continue;
+    const m = new THREE.Mesh(merge(list, mat === 'plate'), MAT[mat]); m.name = 'standIn:' + mat; m.receiveShadow = true;
+    if (mat === 'body' || mat === 'plate') caster(m);
+    group.add(m);
+  }
+  return group;
+}
+
+/** specs: building specs, or buildings already made by buildDistrictBuildings() */
 export function buildDistrict(specs) {
   const M = materials();
-  const buildings = specs.map((sp) => buildDistrictBuilding(sp));
+  const buildings = specs.map((sp) => (sp.car ? sp : buildDistrictBuilding(sp)));
   const MAT = { body: M.body, plate: M.plate, rib: M.rib, ribDark: M.ribDark, glass: M.glass, paving: M.paving, glowWarm: M.glowWarm, door: M.bodyFine };
   const CASTS = new Set(['body', 'plate', 'rib', 'paving']);
 
@@ -95,9 +120,9 @@ export function buildDistrict(specs) {
       let changed = false;
       buildings.forEach((b, i) => {
         const S = state[i];
-        const d = _c.copy(b.center).sub(camLocal).length();
-        if (!S.near && d < NEAR_IN && camLocal.y < LOW_IN) { setNear(i, true); changed = true; }
-        else if (S.near && (d > NEAR_OUT || camLocal.y > LOW_OUT)) { setNear(i, false); changed = true; }
+        const d = _c.copy(b.center).sub(camLocal).length(), pad = Math.max(0, b.R0 + NEAR_PAD - NEAR_IN);
+        if (!S.near && d < NEAR_IN + pad && camLocal.y < LOW_IN) { setNear(i, true); changed = true; }
+        else if (S.near && (d > NEAR_OUT + pad || camLocal.y > LOW_OUT)) { setNear(i, false); changed = true; }
         // doors open when you come close (from inside too)
         S.target = Math.hypot(camLocal.x - b.doorPoint.x, camLocal.z - b.doorPoint.z) < DOOR_OPEN_DIST && Math.abs(camLocal.y - b.base) < 4 ? 1 : 0;
         if (Math.abs(S.target - S.open) > 1e-3) {

@@ -1,7 +1,8 @@
 // The jellyfish of the exhibition, as data. The scene is just this list: each entry becomes one whole
-// flying jellyfish with its town (see buildJelly() in src/jelly.js). Jelly 1 is the residential chitin
-// district. Jellies 2–6 (assembly hall, temple, playground, market, garden hatchery) will be added here
-// in later rounds; see ROADMAP.md.
+// flying jellyfish with its town (see buildJelly() in src/jelly.js), and TUNNELS joins them with
+// walkable organic tubes (see buildTunnel() in src/tunnel.js). Jelly 1 is the residential chitin
+// district, jelly 2 the Assembly Bell. Jellies 3–6 (temple, playground, market, garden hatchery) will be
+// added here in later rounds; see ROADMAP.md.
 import * as THREE from 'three';
 
 // Building types share one shape kit (src/buildings/districtBuilding.js): dome, tower, hall.
@@ -40,4 +41,46 @@ export const JELLY_1 = {
   buildings: RESIDENTIAL_BUILDINGS,
 };
 
-export const JELLIES = [JELLY_1];
+/* ------------------------------------------------------------------ jelly 2: The Assembly Bell */
+// The tunnel leaves jelly 1 at angle TUNNEL_TH (between the Hermit's Shell and the side platform) and
+// jelly 2 sits straight out along that line, so its tunnel door faces back the other way.
+const TUNNEL_TH = 0.75;
+const J2_DIST = 140, J2_RISE = 6;
+const T2 = TUNNEL_TH + Math.PI; // in jelly 2, the angle of its tunnel door
+const ASSEMBLY_BUILDINGS = [
+  // the great hall in the middle, its door facing the tunnel (a building at d = 0 faces th + PI)
+  { id: 'assembly', name: 'The Assembly Hall', type: 'hall', shape: 'assembly', fn: 'assembly', th: T2 - Math.PI, d: 0, s: 2.45, seed: 201 },
+  { id: 'spire', name: "The Speaker's Spire", type: 'tower', fn: 'speaker', th: T2 + Math.PI, d: 30.5, s: 1.35, seed: 202 },
+  { id: 'cloakroom', name: 'The Cloak Pod', type: 'dome', fn: 'cloakroom', th: T2 + 0.72, d: 29.5, s: 0.95, seed: 203 },
+  { id: 'greeting', name: 'The Greeting Pod', type: 'dome', fn: 'greeting', th: T2 - 0.72, d: 29.5, s: 0.9, seed: 204 },
+  { id: 'scribes', name: "The Scribes' Room", type: 'hall', fn: 'scribes', th: T2 + 1.62, d: 31, s: 0.9, seed: 205 },
+  { id: 'archive', name: 'The Record Tower', type: 'tower', fn: 'archive', th: T2 - 1.62, d: 30, s: 1.05, seed: 206 },
+  { id: 'council', name: 'The Council Pod', type: 'dome', fn: 'council', th: T2 + 2.45, d: 30, s: 1.1, seed: 207 },
+  { id: 'refectory', name: "Members' Refectory", type: 'hall', fn: 'kitchen', th: T2 - 2.45, d: 31, s: 0.85, seed: 208 },
+];
+
+export const JELLY_2 = {
+  id: 'assembly',
+  name: 'The Assembly Bell',
+  seed: 2,
+  position: [Math.sin(TUNNEL_TH) * J2_DIST, J2_RISE, Math.cos(TUNNEL_TH) * J2_DIST],
+  // deep teal bell, pearl ribs
+  theme: {
+    bellColor: new THREE.Color(0.45, 0.95, 0.92), bellEmissive: new THREE.Color(0.04, 0.2, 0.22),
+    bodyColor: new THREE.Color(0.2, 0.36, 0.38), bodyEmissive: new THREE.Color(0.08, 0.36, 0.4),
+    tentColor: new THREE.Color(0.8, 1.0, 0.96),
+  },
+  hero: false,
+  ring: null,
+  plaza: { r: 22.5 },                           // paved plaza from the hall's plinth out to the buildings
+  buildings: ASSEMBLY_BUILDINGS,
+  spawn: { th: T2, d: 21 },                     // where key 2 drops you: on the plaza, facing the hall
+};
+
+export const JELLIES = [JELLY_1, JELLY_2];
+
+/* ------------------------------------------------------------------ tunnels */
+// from: [jelly index, angle of the doorway in that jelly]; the tunnel finds the doorways itself
+export const TUNNELS = [
+  { id: 'j1-j2', from: [0, TUNNEL_TH], to: [1, T2], seed: 61 },
+];

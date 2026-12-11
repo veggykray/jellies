@@ -228,3 +228,61 @@ Perf after the fix (GPU not throttled this time, so fps are much higher than the
 | streets | 169 | 94 / 902 k |
 | hall (hearth) | 161 | 104 / 747 k |
 | tower (stargazer) | 222 | 105 / 756 k |
+
+## Round 6: the Assembly Bell and the tunnel
+
+### What keeps it fast with two jellies
+- **One town at full detail.** Only the jelly you're in (or clearly nearest, when looking from outside) has its
+  full town: batched buildings at near/far detail, streets, lamps, planters, walking rules and interiors. The
+  other jelly shows a **stand-in**: its buildings' far level merged into one mesh per material (5 draw calls).
+- **Lazy build.** The Assembly Bell's town isn't built at start-up. It's built the first time you go there
+  (tunnel midpoint, key 2, or a view), over several frames, with a small "Building…" note on screen. After that
+  it's kept and the swap is just show/hide.
+- **Shared lights.** Both jellies' interiors borrow the same two real point lights (still 3 lights in total).
+- **Tunnel sway in the vertex shader**; the walkway floor moves only a few cm. Iris doors cut a hole in the bell
+  membrane in the shader (no new geometry).
+
+### Costs measured on their own (Medium)
+| Part | Draw calls | Triangles | Guide (ROADMAP) |
+|---|---|---|---|
+| Assembly Bell stand-in (whole town, far level) | 5 | 128 k | ≤ 8 / ≤ 60 k (over on triangles) |
+| Tunnel (membrane, deck, hoops, rails, beads, tendrils, two iris doors) | 12 | 55 k | ≤ 6 / ≤ 40 k (over) |
+| Assembly Hall interior | 30 | 184 k | ≤ 60 / ≤ 250 k |
+| The other six interiors in jelly 2 | 24–28 | 80–172 k | ≤ 60 / ≤ 250 k |
+
+The whole scene still fits (below), so these are noted as things to trim before adding jelly 3: the stand-in
+could drop plate rows and use a coarser shell, and the tunnel's hoops, rails and beads could merge into one mesh.
+
+### Frame rate (`node tools/perf.mjs`, Medium, GPU unthrottled; full output in shots/round6/perf-r6-medium.txt)
+Round 5 numbers for the same views are in shots/round5/perf-r5-shadowfix.txt (the GPU was busier that day, so
+compare the draw calls and triangles rather than the fps).
+
+| View | fps | frame ms | draw calls | triangles | round 5 calls / triangles |
+|---|---|---|---|---|---|
+| wide | 286 | 3.5 | 143 | 999 k | 121 / 771 k |
+| front | 270 | 3.7 | 199 | 1399 k | 187 / 1301 k |
+| interior | 303 | 3.3 | 156 | 960 k | 144 / 866 k |
+| town | 333 | 3.0 | 121 | 947 k | 109 / 850 k |
+| streets | 345 | 2.9 | 106 | 999 k | 94 / 902 k |
+| hall (Hearth Hall) | 333 | 3.0 | 120 | 900 k | 104 / 747 k |
+| tower (Stargazer) | 357 | 2.8 | 117 | 854 k | 105 / 756 k |
+| jellies (both, from outside) | 312 | 3.2 | 152 | 1054 k | new |
+| tunnel (outside) | 476 | 2.1 | 85 | 427 k | new |
+| inside the tunnel | 455 | 2.2 | 70 | 389 k | new |
+| Assembly plaza | 385 | 2.6 | 80 | 546 k | new |
+| Assembly Bell (outside) | 400 | 2.5 | 90 | 473 k | new |
+| Assembly Hall (inside) | 345 | 2.9 | 102 | 758 k | new |
+| Assembly Hall gallery | 263 | 3.8 | 175 | 1428 k | new |
+| Council House (inside) | 385 | 2.6 | 91 | 769 k | new |
+
+Worst view: **199 draw calls** (budget 250) and **1.43 M triangles** (budget 1.5 M, the Assembly Hall gallery,
+which sees the whole tiered hall plus the town through the door). Jelly 1's views went up by about 12 calls and
+about 100 k triangles: that's the tunnel and the Assembly Bell's stand-in in the distance.
+
+### Walking the tunnel (`node tools/tunnelwalk.mjs`, Medium; output in shots/round6/tunnelwalk.txt)
+Walking (running) from jelly 1's jetty to jelly 2 takes about 11 s. The iris doors open as you come within
+about 7 m and close behind you. The towns swap at the midpoint: the first time, building the Assembly Bell's
+town costs one frame of about 135 ms. Arriving on the plaza, the nearest rooms are built as you approach
+(0.1–0.2 s each, as in round 5). Building rooms in slices over several frames is still the main next step for
+smoothness.
+

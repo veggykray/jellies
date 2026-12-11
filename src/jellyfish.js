@@ -29,7 +29,9 @@ const lathe = (pts, s, segs) => new THREE.LatheGeometry(pts.map(([r, y]) => new 
 
 export const jellyTime = { value: 0 };
 
-function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, repeat = [18, 5], side = THREE.FrontSide, breath = 0.004, vein = 2.5, net = false, glow = 0, height = 49 }) {
+// holes: up to two round doorways cut through the membrane (tunnel entrances), as vec4(x, y, z, radius)
+// in the mesh's own space; radius 0 = no hole
+export function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, repeat = [18, 5], side = THREE.FrontSide, breath = 0.004, vein = 2.5, net = false, glow = 0, height = 49, holes = null }) {
   const tex = (net ? bellNetTexture(512) : membraneTexture(512)).clone(); tex.repeat.set(...repeat); tex.needsUpdate = true;
   const m = new THREE.MeshPhysicalMaterial({
     name: 'membrane', color, roughness: 0.08, metalness: 0, transparent: true, opacity, depthWrite: false, side,
@@ -39,11 +41,14 @@ function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, repeat 
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = jellyTime; sh.uniforms.uBreath = { value: breath }; sh.uniforms.uFres = { value: fres }; sh.uniforms.uVein = { value: vein };
     sh.uniforms.uGlow = { value: glow }; sh.uniforms.uH = { value: height };
+    sh.uniforms.uHoles = m.userData.holes;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uBreath; varying float vH; varying float vAz;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz *= 1.0 + uBreath * sin(uTime * 0.7 - position.y * 0.06);\nvH = position.y; vAz = atan(position.x, position.z);');
+      .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uBreath; varying float vH; varying float vAz; varying vec3 vLocal;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz *= 1.0 + uBreath * sin(uTime * 0.7 - position.y * 0.06);\nvH = position.y; vAz = atan(position.x, position.z); vLocal = position;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uFres; uniform float uVein; uniform float uGlow; uniform float uH; uniform float uTime; varying float vH; varying float vAz;')
+      .replace('#include <common>', '#include <common>\nuniform float uFres; uniform float uVein; uniform float uGlow; uniform float uH; uniform float uTime; varying float vH; varying float vAz; varying vec3 vLocal; uniform vec4 uHoles[2];')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        for (int i = 0; i < 2; i++) { float hd = distance(vLocal, uHoles[i].xyz); if (hd < uHoles[i].w) discard; }`)
       .replace('#include <opaque_fragment>', /* glsl */`
         float ndv = abs(dot(normalize(vNormal), normalize(vViewPosition)));
         float fr = pow(max(1.0 - ndv, 0.0), 2.2);
@@ -61,6 +66,8 @@ function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, repeat 
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'membrane';
+  m.userData.holes = { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] };
+  if (holes) holes.forEach((h, i) => m.userData.holes.value[i].copy(h));
   return m;
 }
 
@@ -292,6 +299,8 @@ export function makeJellyfish(o) {
   const api = {
     group, bellIn, bellOut, body, tentacles, arms, city: group.getObjectByName('miniCity'),
     setTentacleFraction(f) { const n = Math.max(8, Math.round(tg.userData.count * f)); tg.setDrawRange(0, n * tg.userData.indicesPer); },
+    /** cut a round doorway through the bell (i = 0 or 1; position in the jellyfish's own space) */
+    setHole(i, pos, radius) { for (const b of [bellIn, bellOut]) b.material.userData.holes.value[i].set(pos.x, pos.y, pos.z, radius); },
   };
   return api;
 }
@@ -365,5 +374,33 @@ export function makeTendrils({ n, center, rMin, rMax, y0, lenMin, lenMax, radius
   const g = tentacleGeometry({ n, rMin, rMax, yAt: () => y0, lenMin, lenMax, radius, segs: 24, radial: 3, seed, scale: 0.15 });
   const m = new THREE.Mesh(g, tentacleMaterial(color, { alpha, sway: 0.5 }));
   m.position.copy(center); m.frustumCulled = false; m.renderOrder = 2; m.name = 'tendrils';
+  return m;
+}
+
+/** glowing tendrils hanging from given anchor points (e.g. under a tunnel), same swaying shader */
+export function makeTendrilsAt(anchors, { lenMin = 1.5, lenMax = 5, radius = 0.05, color, alpha = 0.35, seed = 9, segs = 20 } = {}) {
+  const R = rng(seed);
+  const pos = [], nor = [], at = [], as = [], al = [], idx = [], radial = 3, W = radial + 1;
+  let base = 0;
+  for (const a of anchors) {
+    const len = lerp(lenMin, lenMax, R() ** 0.8), sd = R(), rad = radius * (0.6 + R() * 0.8);
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs, y = a.y - t * len;
+      const cx = a.x + Math.sin(t * 6 + sd * 10) * t * 0.3, cz = a.z + Math.cos(t * 5 + sd * 7) * t * 0.3;
+      const rr = rad * (1 - t * 0.85);
+      for (let j = 0; j <= radial; j++) { const b = (j / radial) * TAU, nx = Math.cos(b), nz = Math.sin(b); pos.push(cx + nx * rr, y, cz + nz * rr); nor.push(nx, 0, nz); at.push(t); as.push(sd); al.push(len); }
+    }
+    for (let i = 0; i < segs; i++) for (let j = 0; j < radial; j++) { const p = base + i * W + j; idx.push(p, p + W, p + 1, p + 1, p + W, p + W + 1); }
+    base += (segs + 1) * W;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('aT', new THREE.Float32BufferAttribute(at, 1));
+  g.setAttribute('aSeed', new THREE.Float32BufferAttribute(as, 1));
+  g.setAttribute('aLen', new THREE.Float32BufferAttribute(al, 1));
+  g.setIndex(idx); g.computeBoundingSphere();
+  const m = new THREE.Mesh(g, tentacleMaterial(color, { alpha, sway: 0.35 }));
+  m.frustumCulled = false; m.renderOrder = 2; m.name = 'tendrils';
   return m;
 }
