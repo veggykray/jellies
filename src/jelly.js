@@ -92,7 +92,7 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
         if (house.doorObj.update(dt)) shadowsDirty = true;
       }
       if (district.update(camLocal, dt)) shadowsDirty = true;
-      interiors.update(camLocal, t, dt);
+      if (interiors.update(camLocal, t, dt)) shadowsDirty = true;
       const inside = interiors.inside(camLocal);
       const changed = inside !== wasInside; wasInside = inside;
       // inside the hero house you can't see the floor town at all (the platform hides it): skip it

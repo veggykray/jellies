@@ -23,6 +23,9 @@ export class InteriorManager {
     const t0 = performance.now();
     slot.interior = slot.build();
     slot.interior.group.visible = false;
+    // shadow policy: furniture never casts sun shadows (the shadow map is only redrawn now and then,
+    // so a lazily built chair or basin would leave a stale shadow behind; see renderer.js)
+    if (!slot.hero) slot.interior.group.traverse((o) => { if (o.isMesh && o.name !== 'sunLiner') o.castShadow = false; });
     this.parent.add(slot.interior.group);
     slot.buildMs = performance.now() - t0;
     this.builtCount++;
@@ -30,8 +33,10 @@ export class InteriorManager {
     return slot.interior;
   }
 
-  /** camLocal: camera position in jelly space */
+  /** camLocal: camera position in jelly space. Returns true when the shown interior changed
+   *  (the shadow map must then be redrawn: the hero interior's furniture casts shadows) */
   update(camLocal, t, dt) {
+    let changed = false;
     let best = null, bd = Infinity;
     for (const s of this.slots) {
       const d = camLocal.distanceTo(s.center);
@@ -40,7 +45,7 @@ export class InteriorManager {
     }
     if (best !== this.active) {
       if (this.active?.interior) this.active.interior.group.visible = false;
-      this.active = best;
+      this.active = best; changed = true;
       if (best) { this.ensure(best).group.visible = true; this.sinceBuild = 0; }
       this.placeLights();
     }
@@ -52,6 +57,7 @@ export class InteriorManager {
       if (next) { this.ensure(next); this.sinceBuild = 0; }
     }
     if (this.active?.interior) this.active.interior.update(t);
+    return changed;
   }
 
   placeLights() {

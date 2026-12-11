@@ -90,7 +90,7 @@ export function buildDistrict(specs) {
   return {
     group, buildings, nearTriangles: tris,
     /** camera position in jelly space */
-    /** returns true when a building switched detail level (so the shadow map should be redrawn) */
+    /** returns true when a building switched detail level or a door moved (so the shadow map should be redrawn) */
     update(camLocal, dt) {
       let changed = false;
       buildings.forEach((b, i) => {
@@ -105,6 +105,7 @@ export function buildDistrict(specs) {
           if (Math.abs(S.target - S.open) < 1e-3) S.open = S.target;
           b.doorState.open = S.open;
           placeDoor(i);
+          changed = true; // the door trim casts a shadow: redraw it while the door swings
         }
       });
       return changed;

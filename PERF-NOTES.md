@@ -202,3 +202,29 @@ The laptop was in its throttled state again (see round 4), so only back-to-back 
 
 Same speed within measurement noise; the fuller rooms add 4–6 draw calls inside a district building.
 Raw output: `shots/round5/perf-*.txt`.
+
+### Moving shadows (added mid-round)
+
+Cause: the low sun got into district rooms through the closed door (the door leaf doesn't cast shadows),
+the windows and seams in the shell, leaving sun patches and thin shadows (door trims, a few basins) on the
+floors and rugs. The shadow map is only redrawn on events, and district doors swinging or an interior being
+swapped in weren't among them, so those shadows sat in stale places and jumped when something else
+triggered a redraw. N8AO, BatchedMesh level switches and the glow halos were checked and were not the cause
+(screenshots with AO on and off are identical).
+
+Fix: every district room gets an invisible light-proof liner (no colour, no depth, casts into the shadow map
+only; 1 draw call), district furniture never casts, and the shadow map is redrawn while a district door
+swings and when the shown interior changes. Before/after: `shots/round5/moving-shadows-before-after-*.png`
+and `tools/shadowcheck.mjs`.
+
+Perf after the fix (GPU not throttled this time, so fps are much higher than the runs above; compare draw calls):
+
+| Medium | fps | draw calls / triangles |
+|---|---|---|
+| wide | 217 | 121 / 771 k |
+| front | 167 | 187 / 1301 k |
+| interior | 172 | 144 / 866 k |
+| town | 161 | 109 / 850 k |
+| streets | 169 | 94 / 902 k |
+| hall (hearth) | 161 | 104 / 747 k |
+| tower (stargazer) | 222 | 105 / 756 k |

@@ -11,7 +11,8 @@ export function createRenderer(container, { shot = false } = {}) {
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  // nothing that casts shadows moves (except the door, which asks for an update while it swings),
+  // nothing that casts shadows moves (except doors, which ask for an update while they swing, and
+  // the shown interior changing),
   // so the shadow map is drawn once instead of every frame
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;

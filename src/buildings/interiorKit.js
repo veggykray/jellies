@@ -20,6 +20,32 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 /* ------------------------------------------------------------------ shared kit materials (made once) */
 let KM = null;
+/* An invisible, light-proof lining just inside the walls and under the roof: it draws nothing on screen
+   (no colour, no depth) but does go into the sun's shadow map. Without it the low sun
+   slips in through the closed door, the windows and seams in the shell, leaving stray sun patches and thin
+   shadows on the floor that jump whenever the (rarely redrawn) shadow map updates. Rooms are lit by their
+   own lamps; this keeps direct sun out completely. One cheap draw call. */
+const linerMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false });
+function sunLiner(b) {
+  const N = 28, ys = [0.02, 0.6, 1.4, 2.4, 3.6, 5, 6.5, 8.5, 11, 14].filter((y) => y < b.H - 0.15).concat([b.H - 0.15]);
+  const pos = [], idx = [], ring = ys.length;
+  for (let i = 0; i < N; i++) {
+    const th = (i / N) * Math.PI * 2;
+    for (const y of ys) { const p = b.toWorld(th, b.car.radiusAt(th, y) - WALL - 0.04, b.base + y); pos.push(p.x, p.y, p.z); }
+  }
+  const top = pos.length / 3, c = b.toWorld(0, 0, b.base + b.H - 0.1); pos.push(c.x, c.y, c.z);
+  for (let i = 0; i < N; i++) {
+    const a = i * ring, n = ((i + 1) % N) * ring;
+    for (let j = 0; j < ring - 1; j++) idx.push(a + j, n + j, a + j + 1, n + j, n + j + 1, a + j + 1);
+    idx.push(a + ring - 1, n + ring - 1, top); // the cap
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, linerMat);
+  m.name = 'sunLiner'; m.castShadow = true; m.receiveShadow = false; m.userData.caster = true;
+  return m;
+}
+
 export function kitMaterials() {
   if (KM) return KM;
   const WT = shellWallTextures(1024, 512, { cols: 8, rows: 3 });
@@ -153,6 +179,7 @@ export class RoomKit {
     bakeStatic(this.group, { name: this.group.name });
     let tris = 0, calls = 0;
     this.group.traverse((o) => { if (o.isMesh) { calls++; if (o.geometry.index) tris += o.geometry.index.count / 3; else if (o.geometry.attributes.position) tris += o.geometry.attributes.position.count / 3; } });
+    this.group.add(sunLiner(this.b));
     const anim = this.anim;
     return { group: this.group, blockers: this.blockers, lights: this.lights, update: (t) => { for (const f of anim) f(t); }, stats: { calls, tris: Math.round(tris) } };
   }

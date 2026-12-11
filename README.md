@@ -108,6 +108,7 @@ tools/profile.mjs          what each part of the scene costs (node tools/profile
 tools/round4.mjs           screenshots inside every town building (node tools/round4.mjs shots/round4)
 tools/round5.mjs           every interior from two angles (both floors of towers), the glow hot spots up close,
                            and the outdoor views (node tools/round5.mjs shots/round5/after; Q=medium for Medium)
+tools/shadowcheck.mjs      walks up to a doorway in steps, AO on and off, to catch stale or swimming shadows
 tools/navcheck.mjs         walkability check: can you reach every door and upper floor on foot?
 ROADMAP.md                 the plan for more themed jellyfish, tunnels between them, and keeping it fast
 ```
