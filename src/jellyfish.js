@@ -4,7 +4,7 @@
 // Distant jellyfish use the same builder at a smaller scale with tiny glowing cities inside.
 import * as THREE from 'three';
 import { rng, lerp, clamp, mergeGeometries as mergeG } from './util.js';
-import { membraneTexture } from './materials/textures.js';
+import { membraneTexture, bellNetTexture } from './materials/textures.js';
 
 const TAU = Math.PI * 2;
 const BELL = [[44.5, -6.5], [47, 1], [47.5, 10], [45, 21], [39, 31], [30, 39], [18, 45], [7, 48], [0, 49]];
@@ -18,8 +18,8 @@ const lathe = (pts, s, segs) => new THREE.LatheGeometry(pts.map(([r, y]) => new 
 
 export const jellyTime = { value: 0 };
 
-function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, repeat = [18, 5], side = THREE.FrontSide, breath = 0.004, vein = 2.5 }) {
-  const tex = membraneTexture(512).clone(); tex.repeat.set(...repeat); tex.needsUpdate = true;
+function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, repeat = [18, 5], side = THREE.FrontSide, breath = 0.004, vein = 2.5, net = false, glow = 0, height = 49 }) {
+  const tex = (net ? bellNetTexture(512) : membraneTexture(512)).clone(); tex.repeat.set(...repeat); tex.needsUpdate = true;
   const m = new THREE.MeshPhysicalMaterial({
     name: 'membrane', color, roughness: 0.08, metalness: 0, transparent: true, opacity, depthWrite: false, side,
     iridescence: 1, iridescenceIOR: 1.3, iridescenceThicknessRange: [180, 620], clearcoat: 1, clearcoatRoughness: 0.04,
@@ -27,18 +27,26 @@ function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, repeat 
   });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = jellyTime; sh.uniforms.uBreath = { value: breath }; sh.uniforms.uFres = { value: fres }; sh.uniforms.uVein = { value: vein };
+    sh.uniforms.uGlow = { value: glow }; sh.uniforms.uH = { value: height };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uBreath;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz *= 1.0 + uBreath * sin(uTime * 0.7 - position.y * 0.06);');
+      .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uBreath; varying float vH; varying float vAz;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz *= 1.0 + uBreath * sin(uTime * 0.7 - position.y * 0.06);\nvH = position.y; vAz = atan(position.x, position.z);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uFres; uniform float uVein;')
+      .replace('#include <common>', '#include <common>\nuniform float uFres; uniform float uVein; uniform float uGlow; uniform float uH; uniform float uTime; varying float vH; varying float vAz;')
       .replace('#include <opaque_fragment>', /* glsl */`
         float ndv = abs(dot(normalize(vNormal), normalize(vViewPosition)));
         float fr = pow(max(1.0 - ndv, 0.0), 2.2);
         float vn = texture2D(emissiveMap, vEmissiveMapUv).r;
-        vec3 film = 0.5 + 0.5 * cos(6.28318 * (fr * 1.2 + vec3(0.0, 0.33, 0.67) + 0.1));
-        outgoingLight += film * fr * 0.18;
-        diffuseColor.a = clamp(diffuseColor.a * (1.0 + vn * uVein) + fr * uFres, 0.0, 0.9);
+        float h = clamp(vH / uH, 0.0, 1.0);
+        float ph = fr * 1.2 + h * 0.8 + 0.15 * sin(vAz * 3.0 + uTime * 0.15) + 0.1;
+        vec3 film = 0.5 + 0.5 * cos(6.28318 * (ph + vec3(0.0, 0.33, 0.67)));
+        outgoingLight += film * fr * (0.18 + uGlow * 0.5);
+        // pearly glow: gold near the rim, rose toward the crown, carried by the vein net
+        vec3 pearl = mix(vec3(1.0, 0.72, 0.38), vec3(1.0, 0.5, 0.78), smoothstep(0.1, 0.8, h));
+        pearl = mix(pearl, vec3(0.75, 0.85, 1.0), 0.25 * (0.5 + 0.5 * sin(vAz * 5.0 - h * 7.0 + uTime * 0.2)));
+        pearl = mix(pearl, pearl * diffuse * 1.35, uGlow > 0.7 ? 0.9 : 0.55);
+        outgoingLight += pearl * uGlow * (vn * 0.75 + 0.14 + 0.35 * smoothstep(0.75, 1.0, h));
+        diffuseColor.a = clamp(diffuseColor.a * (1.0 + vn * uVein) + fr * uFres + uGlow * vn * 0.12, 0.0, 0.9);
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'membrane';
@@ -151,6 +159,24 @@ function oralArmGeometry({ n, r0, y0, len, width, seed = 3 }) {
   return g;
 }
 
+// one rounded lappet: a curved tongue of membrane hanging and flaring out from the rim
+function gridLappet(a0, da, s) {
+  const nu = 10, nv = 6, pos = [], uv = [], idx = [];
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+    const u = i / nu, v = j / nv, w = Math.sqrt(Math.max(0, 1 - v * v * 0.92));
+    const a = a0 + da * 0.5 + (u - 0.5) * da * 0.96 * w;
+    const r = (45.1 + v * 2.4 + Math.sin(u * Math.PI) * 0.2) * s, y = (-7.2 - v * 4.2 + v * v * 1.2) * s;
+    pos.push(Math.sin(a) * r, y, Math.cos(a) * r); uv.push(u, v);
+  }
+  const W = nu + 1;
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const p = j * W + i; idx.push(p, p + W, p + 1, p + 1, p + W, p + W + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g.toNonIndexed();
+}
+
 /**
  * Build a jellyfish.
  * o: { scale, bellColor, bellEmissive, bodyColor, bodyEmissive, tentColor, tentacles, city, segs, seed }
@@ -162,7 +188,7 @@ export function makeJellyfish(o) {
 
   // bell: two passes (inside faces first, then outside) so the glassy layers sort cleanly
   const bellGeo = lathe(BELL, s, segs);
-  const mk = (side) => membraneMaterial({ color: o.bellColor, emissive: o.bellEmissive, opacity: o.bellOpacity ?? 0.06, fres: o.fres ?? 0.5, side, breath: o.breath ?? 0.004, repeat: o.veinRepeat || [24, 4] });
+  const mk = (side) => membraneMaterial({ color: o.bellColor, emissive: o.bellEmissive, opacity: o.bellOpacity ?? 0.06, fres: o.fres ?? 0.5, side, breath: o.breath ?? 0.004, repeat: o.veinRepeat || [24, 4], net: o.net ?? false, glow: o.glow ?? 0, vein: o.vein ?? 2.5, height: 49 * s });
   const bellIn = new THREE.Mesh(bellGeo, mk(THREE.BackSide)); bellIn.renderOrder = 1; bellIn.name = 'bellInside';
   const bellOut = new THREE.Mesh(bellGeo, mk(THREE.FrontSide)); bellOut.renderOrder = 5; bellOut.name = 'bellOutside';
   group.add(bellIn, bellOut);
@@ -172,7 +198,14 @@ export function makeJellyfish(o) {
     for (let k = 0; k < n; k++) {
       const a = (k / n) * TAU, pts = BELL.slice(0, -1).map(([r, y]) => new THREE.Vector3(Math.sin(a) * r * s * 1.003, y * s, Math.cos(a) * r * s * 1.003));
       pts.push(new THREE.Vector3(0, BELL[BELL.length - 1][1] * s, 0));
-      ribs.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.16 * s, 4));
+      ribs.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, (o.canalWidth ?? 0.16) * s, 4));
+    }
+    // ring canals: a few glowing hoops round the bell (the "net" reads at any distance)
+    for (const tt of o.rings ?? []) {
+      const i = Math.floor(tt * (BELL.length - 1)), f = tt * (BELL.length - 1) - i, [r0, y0] = BELL[i], [r1, y1] = BELL[Math.min(i + 1, BELL.length - 1)];
+      const r = lerp(r0, r1, f) * s * 1.004, y = lerp(y0, y1, f) * s;
+      const ring = new THREE.TorusGeometry(r, (o.canalWidth ?? 0.16) * s * 0.8, 4, 128); ring.rotateX(Math.PI / 2); ring.translate(0, y, 0);
+      ribs.push(ring);
     }
     const canalMat = new THREE.MeshBasicMaterial({ color: o.tentColor.clone().multiplyScalar(0.5), transparent: true, opacity: o.canalOpacity ?? 0.06, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
     const canals = new THREE.Mesh(mergeG(ribs), canalMat); canals.renderOrder = 4; canals.name = 'canals';
@@ -191,10 +224,22 @@ export function makeJellyfish(o) {
 
   // rim: a rolled glowing margin with a necklace of light beads
   const rimMat = new THREE.MeshPhysicalMaterial({ color: o.bodyColor, roughness: 0.25, clearcoat: 1, sheen: 1, sheenColor: o.tentColor, emissive: o.bellEmissive.clone().multiplyScalar(0.8), iridescence: 1, iridescenceThicknessRange: [200, 700] });
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(44.9 * s, 0.75 * s, 12, segs), rimMat); rim.rotation.x = Math.PI / 2; rim.position.y = -6.9 * s;
+  const rimR = o.rimThick ?? 0.75;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(45.0 * s, rimR * s, 14, segs), rimMat); rim.rotation.x = Math.PI / 2; rim.position.y = -6.9 * s;
   group.add(rim);
+  // the bell margin: a ring of scalloped translucent lappets hanging from the rim (like a real medusa)
+  if (o.lappets) {
+    const n = o.lappets, lap = [];
+    for (let k = 0; k < n; k++) {
+      const a0 = (k / n) * TAU, da = TAU / n;
+      lap.push(gridLappet(a0, da, s));
+    }
+    const lapMat = membraneMaterial({ color: o.bellColor, emissive: o.bellEmissive.clone().multiplyScalar(1.5), opacity: 0.22, fres: 0.6, side: THREE.DoubleSide, breath: 0, repeat: [n / 2, 1], net: true, glow: (o.glow ?? 0) * 1.3, vein: 2.5, height: 49 * s });
+    const lappets = new THREE.Mesh(mergeG(lap), lapMat); lappets.renderOrder = 3; lappets.name = 'lappets';
+    group.add(lappets);
+  }
   const beadN = Math.round(96 * Math.min(1, s + 0.3));
-  const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.42 * s, 10, 8), new THREE.MeshBasicMaterial({ color: o.tentColor.clone().multiplyScalar(1.8) }), beadN);
+  const beads = new THREE.InstancedMesh(new THREE.SphereGeometry((o.beadSize ?? 0.42) * s, 10, 8), new THREE.MeshBasicMaterial({ color: o.tentColor.clone().multiplyScalar(1.8) }), beadN);
   const mtx = new THREE.Matrix4();
   for (let i = 0; i < beadN; i++) { const a = (i / beadN) * TAU; mtx.makeTranslation(Math.sin(a) * 45.4 * s, -7.7 * s, Math.cos(a) * 45.4 * s); beads.setMatrixAt(i, mtx); }
   group.add(beads);
@@ -258,20 +303,23 @@ function miniCity(s, R, o) {
 // the main jellyfish around the platform + distant ones drifting
 export function buildJellyfish({ distant = 4 } = {}) {
   const main = makeJellyfish({
-    name: 'mainJelly', scale: 1, seed: 1, segs: 160, tentacles: 150, arms: 6, tentAlpha: 0.09,
-    bellColor: new THREE.Color(1.0, 0.86, 0.92), bellEmissive: new THREE.Color(0.2, 0.1, 0.16), bellOpacity: 0.04, fres: 0.42,
+    name: 'mainJelly', scale: 1, seed: 1, segs: 160, tentacles: 150, arms: 6, tentAlpha: 0.12,
+    net: true, glow: 0.45, vein: 4.5, veinRepeat: [16, 3], canals: 24, canalOpacity: 0.22, canalWidth: 0.22, rings: [0.22, 0.45, 0.68],
+    lappets: 64, rimThick: 1.25, beadSize: 0.5,
+    bellColor: new THREE.Color(1.0, 0.86, 0.92), bellEmissive: new THREE.Color(0.22, 0.12, 0.17), bellOpacity: 0.07, fres: 0.75,
     bodyColor: new THREE.Color(0.4, 0.2, 0.3), bodyEmissive: new THREE.Color(0.6, 0.18, 0.34), tentColor: new THREE.Color(1.0, 0.6, 0.8),
   });
   const far = [
-    { pos: [-210, 18, -330], scale: 0.8, bell: [0.55, 0.95, 0.95], em: [0.12, 0.45, 0.5], body: [0.45, 0.72, 0.7], tent: [0.6, 1.0, 0.95], yaw: 0.4 },
-    { pos: [300, 10, -470], scale: 0.85, bell: [1.0, 0.72, 0.86], em: [0.5, 0.2, 0.35], body: [0.9, 0.6, 0.66], tent: [1.0, 0.7, 0.85], yaw: 1.3 },
-    { pos: [-900, 80, -1300], scale: 1.25, bell: [0.82, 0.72, 1.0], em: [0.3, 0.2, 0.55], body: [0.7, 0.6, 0.85], tent: [0.85, 0.75, 1.0], yaw: 2.1 },
-    { pos: [820, 140, -260], scale: 0.45, bell: [1.0, 0.85, 0.7], em: [0.5, 0.3, 0.15], body: [0.9, 0.7, 0.55], tent: [1.0, 0.85, 0.65], yaw: 0.2 },
-    { pos: [-620, -60, 380], scale: 0.6, bell: [0.6, 0.85, 1.0], em: [0.15, 0.3, 0.55], body: [0.55, 0.65, 0.85], tent: [0.7, 0.9, 1.0], yaw: 0.8 },
+    { pos: [-230, 30, -330], scale: 1.35, bell: [0.35, 0.9, 0.92], em: [0.12, 0.45, 0.5], body: [0.45, 0.72, 0.7], tent: [0.6, 1.0, 0.95], yaw: 0.4 },
+    { pos: [290, 20, -430], scale: 1.45, bell: [1.0, 0.55, 0.8], em: [0.5, 0.2, 0.35], body: [0.9, 0.6, 0.66], tent: [1.0, 0.7, 0.85], yaw: 1.3 },
+    { pos: [-760, 110, -1050], scale: 2.4, bell: [0.7, 0.55, 1.0], em: [0.3, 0.2, 0.55], body: [0.7, 0.6, 0.85], tent: [0.85, 0.75, 1.0], yaw: 2.1 },
+    { pos: [560, 120, -200], scale: 1.0, bell: [1.0, 0.85, 0.7], em: [0.5, 0.3, 0.15], body: [0.9, 0.7, 0.55], tent: [1.0, 0.85, 0.65], yaw: 0.2 },
+    { pos: [-520, -30, 330], scale: 1.1, bell: [0.6, 0.85, 1.0], em: [0.15, 0.3, 0.55], body: [0.55, 0.65, 0.85], tent: [0.7, 0.9, 1.0], yaw: 0.8 },
   ].slice(0, distant).map((d, i) => {
     const j = makeJellyfish({
-      name: 'farJelly' + i, scale: d.scale, seed: 30 + i * 7, segs: 72, tentacles: 90, arms: 4, city: true, breath: 0.012, canalOpacity: 0.2, tentAlpha: 0.22,
-      bellColor: new THREE.Color(...d.bell), bellEmissive: new THREE.Color(...d.em).multiplyScalar(1.6), bellOpacity: 0.16, fres: 0.75, veinRepeat: [14, 3],
+      name: 'farJelly' + i, scale: d.scale, seed: 30 + i * 7, segs: 72, tentacles: 90, arms: 4, city: true, breath: 0.012, canalOpacity: 0.35, canalWidth: 0.3, tentAlpha: 0.26,
+      net: true, glow: 0.9, vein: 3, rings: [0.3, 0.6], lappets: 32, rimThick: 1.1,
+      bellColor: new THREE.Color(...d.bell), bellEmissive: new THREE.Color(...d.em).multiplyScalar(1.8), bellOpacity: 0.2, fres: 0.85, veinRepeat: [10, 2],
       bodyColor: new THREE.Color(...d.body), bodyEmissive: new THREE.Color(...d.em).multiplyScalar(0.8), tentColor: new THREE.Color(...d.tent),
     });
     j.group.position.set(...d.pos); j.group.rotation.y = d.yaw;
@@ -292,4 +340,12 @@ export function buildJellyfish({ distant = 4 } = {}) {
       }
     },
   };
+}
+
+// glowing tendrils hanging from any edge (e.g. under the street platform), same swaying shader as tentacles
+export function makeTendrils({ n, center, rMin, rMax, y0, lenMin, lenMax, radius = 0.06, color, alpha = 0.35, seed = 5 }) {
+  const g = tentacleGeometry({ n, rMin, rMax, yAt: () => y0, lenMin, lenMax, radius, segs: 32, radial: 4, seed, scale: 0.15 });
+  const m = new THREE.Mesh(g, tentacleMaterial(color, { alpha, sway: 0.5 }));
+  m.position.copy(center); m.frustumCulled = false; m.renderOrder = 2; m.name = 'tendrils';
+  return m;
 }

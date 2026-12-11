@@ -5,7 +5,10 @@
 import * as THREE from 'three';
 import { buildShell, openingTest } from './carapace.js';
 import { materials, planarUV } from '../materials/library.js';
-import { rugTexture, plateHalfWidth, pavingTextures, membraneTexture } from '../materials/textures.js';
+import { rugTexture, plateHalfWidth, pavingTextures, membraneTexture, shellWallTextures } from '../materials/textures.js';
+import { chitinBed, seatCushion, pillowGeometry, softBoxEquator, FABRICS } from './softFurnishings.js';
+import { newBag, bagMeshes, seedPod, shellPotGeometry } from '../props.js';
+import { plateColor } from '../materials/chitin.js';
 import { rng, merge, tube, gridGeometry, lerp, clamp, SUN_DIR, finishTexture } from '../util.js';
 
 const TAU = Math.PI * 2;
@@ -29,21 +32,34 @@ export function buildChitinInterior(house) {
     name: 'innerCeiling', color: new THREE.Color(0.2, 0.12, 0.08), emissiveMap: glowTex, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0.62,
     bumpMap: veins(28, 6), bumpScale: 2.5, roughness: 0.3, metalness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.2, envMapIntensity: 0.25,
   });
-  // lower walls: lacquered warm shell with a fine raised vein net
+  // lower walls: rows of overlapping inner shell plates with growth lines, a glowing vein lace
+  // (teal and amber) and thin-film shimmer on the lacquer
+  const WT = shellWallTextures(1024, 512, { cols: 8, rows: 3 });
+  const wallTex = (t, rx) => { const c = t.clone(); c.repeat.set(rx, 1); c.needsUpdate = true; return c; };
   const wallMat = new THREE.MeshPhysicalMaterial({
-    name: 'innerWall', color: new THREE.Color(0.36, 0.21, 0.12), bumpMap: veins(14, 2), bumpScale: 3,
-    roughness: 0.32, metalness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.25, iridescence: 0.5, iridescenceThicknessRange: [300, 700],
-    emissive: new THREE.Color(0.12, 0.055, 0.025), envMapIntensity: 0.3,
+    name: 'innerWall', color: new THREE.Color(0.62, 0.44, 0.34), map: wallTex(WT.map, 3), normalMap: wallTex(WT.normal, 3), normalScale: new THREE.Vector2(1.4, 1.4),
+    emissive: new THREE.Color(1, 1, 1), emissiveMap: wallTex(WT.emissive, 3), emissiveIntensity: 1.0,
+    roughness: 0.3, metalness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.2, iridescence: 0.85, iridescenceIOR: 1.4, iridescenceThicknessRange: [250, 750],
+    envMapIntensity: 0.35,
   });
+  const podWallMat = wallMat.clone(); podWallMat.map = wallTex(WT.map, 2); podWallMat.normalMap = wallTex(WT.normal, 2); podWallMat.emissiveMap = wallTex(WT.emissive, 2);
   const inMain = (p) => main.inside(p, 0.02);
   const mainOpenings = [house.door, house.alcove, ...house.mainWindows];
+  // recessed glowing niches cut into the wall: [azimuth, half-width (m), sill height, top height]
+  const NICHES = [[1.1, 0.3, 0.95, 1.95], [-0.64, 0.24, 1.25, 2.1], [-2.27, 0.27, 1.2, 2.15], [3.02, 0.2, 0.7, 1.55]];
+  const nicheTest = NICHES.map(([th, w, y0, y1]) => (p) => {
+    const L = main.local(p); let d = L.th - th; d = Math.atan2(Math.sin(d), Math.cos(d));
+    const sArc = d * main.radiusAt(th, (y0 + y1) / 2), spring = y1 - w;
+    if (Math.abs(sArc) > w || L.y < y0) return false;
+    return L.y < spring || (L.y - spring) ** 2 + sArc ** 2 < w * w;
+  });
   const ceiling = new THREE.Mesh(buildShell(main, { t0: 0.002, t1: tSplit, off: -WALL, inner: true, nu: 180, nv: 70, uvScale: [1, 1] }), ceilMat);
-  const walls = new THREE.Mesh(buildShell(main, { t0: tSplit, t1: 1, off: -WALL, inner: true, openings: mainOpenings, nu: 320, nv: 60, uvScale: [1, 1] }), wallMat);
+  const walls = new THREE.Mesh(buildShell(main, { t0: tSplit, t1: 1, off: -WALL, inner: true, openings: mainOpenings, skip: (c) => nicheTest.some((f) => f(c)), nu: 360, nv: 80, uvScale: [1, 1] }), wallMat);
   const podSplit = pod.tAtY(1.95);
   const podGlow = plateGlowTexture(pod, house.podPlates, podSplit);
   const podMat = ceilMat.clone(); podMat.emissiveMap = podGlow; podMat.bumpMap = veins(16, 4);
   const podCeil = new THREE.Mesh(buildShell(pod, { t0: 0.002, t1: podSplit, off: -WALL, inner: true, skip: inMain, nu: 110, nv: 40, uvScale: [1, 1] }), podMat);
-  const podWall = new THREE.Mesh(buildShell(pod, { t0: podSplit, t1: 1, off: -WALL, inner: true, openings: house.podWindows, skip: inMain, nu: 110, nv: 30, uvScale: [1, 1] }), wallMat);
+  const podWall = new THREE.Mesh(buildShell(pod, { t0: podSplit, t1: 1, off: -WALL, inner: true, openings: house.podWindows, skip: inMain, nu: 110, nv: 30, uvScale: [1, 1] }), podWallMat);
   for (const m of [ceiling, walls, podCeil, podWall]) { m.receiveShadow = true; m.castShadow = false; group.add(m); }
 
   /* ---------------- rafters following the plate rows and meridians */
@@ -73,6 +89,94 @@ export function buildChitinInterior(house) {
   const rafterMesh = new THREE.Mesh(merge(rafters), M.ribDark); rafterMesh.name = 'rafters'; rafterMesh.castShadow = false; rafterMesh.receiveShadow = true;
   group.add(rafterMesh);
 
+  /* ---------------- structural wall ribs rising from flared feet up into the ceiling rafters,
+     a cornice where wall meets ceiling, a skirting rib, and the recessed glowing niches */
+  {
+    const ribs = [], fine = [], glow = [];
+    const opTests = mainOpenings.map((op) => ({ op, f: openingTest(op), R0: main.radiusAt(op.th, op.type === 'round' ? op.y : op.spring) }));
+    const blockedAt = (th, y, margin) => {
+      for (const { op, f, R0 } of opTests) {
+        let d = th - op.th; d = Math.atan2(Math.sin(d), Math.cos(d));
+        const sA = d * R0;
+        for (const ds of [-margin, 0, margin]) if (f(sA + ds, y) || f(sA, y + ds) || f(sA, y - ds)) return true;
+      }
+      for (const [nth, w, y0, y1] of NICHES) { let d = th - nth; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d * 4.5) < w + margin && y > y0 - margin && y < y1 + margin) return true; }
+      return false;
+    };
+    const ribThs = [];
+    for (let k = 0; k < 26; k++) ribThs.push(-Math.PI + (k / 26) * TAU + 0.06);
+    for (const [k, th] of ribThs.entries()) {
+      const yTop = k % 2 === 0 ? 4.6 : 2.62;
+      // collect runs of the rib that are clear of openings; skip the pod side low down
+      let run = [];
+      const flush = () => { if (run.length > 3) ribs.push(tube(run, 0.075, run.length * 3, 7, false, (t) => 0.75 + 0.35 * Math.sin(t * Math.PI) + 0.4 * Math.max(0, 1 - t * 6))); run = []; };
+      for (let i = 0; i <= 56; i++) {
+        const y = lerp(0.02, yTop, i / 56), t = main.tAtY(y), p = main.S(th, t, -WALL - 0.045 - (y > 2.6 ? 0.02 : 0));
+        if (blockedAt(th, y, 0.12) || pod.inside(p, -0.25)) { flush(); continue; }
+        run.push(p);
+      }
+      flush();
+      // a thin twin rib beside each main rib (the "growth line" of the plate seam)
+      const run2 = [];
+      for (let i = 0; i <= 30; i++) { const y = lerp(0.05, 2.5, i / 30), th2 = th + 0.045, p = main.S(th2, main.tAtY(y), -WALL - 0.02); if (blockedAt(th2, y, 0.1) || pod.inside(p, -0.25)) break; run2.push(p); }
+      if (run2.length > 3) fine.push(tube(run2, 0.02, run2.length * 2, 5));
+      // flared foot
+      const f0 = main.S(th, main.tAtY(0.02), -WALL - 0.05);
+      if (!blockedAt(th, 0.3, 0.12) && !pod.inside(f0, -0.25)) {
+        const foot = new THREE.SphereGeometry(0.13, 14, 8, 0, TAU, 0, Math.PI / 2); foot.scale(1, 0.9, 0.7); foot.rotateY(th); foot.translate(f0.x, f0.y, f0.z); ribs.push(foot);
+        // glowing node where the rib meets the floor vein
+        if (Math.round((th + 4) * 10) % 3 === 0) { const s2 = new THREE.SphereGeometry(0.03, 8, 6); const q = main.S(th, main.tAtY(0.55), -WALL - 0.13); s2.translate(q.x, q.y, q.z); glow.push(s2); }
+      }
+    }
+    // cornice + skirting following the wall, broken at openings
+    for (const [y, r, off] of [[2.58, 0.07, -0.06], [2.48, 0.035, -0.03], [0.06, 0.06, -0.04]]) {
+      let run = [];
+      const flush = () => { if (run.length > 3) fine.push(tube(run, r, run.length * 2, 6)); run = []; };
+      for (let i = 0; i <= 300; i++) {
+        const th = -Math.PI + (i / 300) * TAU, p = main.S(th, main.tAtY(y), -WALL + off);
+        if (blockedAt(th, y, 0.08) || pod.inside(p, -0.2)) { flush(); continue; }
+        run.push(p);
+      }
+      flush();
+    }
+    // the niches: a dished glowing pocket behind each cut, a rolled frame, a sill and a little treasure
+    const nicheMat = new THREE.MeshPhysicalMaterial({ name: 'nicheLining', color: new THREE.Color(0.35, 0.2, 0.15), roughness: 0.35, metalness: 0.2, clearcoat: 0.8, iridescence: 1, iridescenceThicknessRange: [300, 700],
+      emissive: new THREE.Color(1, 1, 1), emissiveMap: wallTex(WT.emissive, 2), emissiveIntensity: 2.2, side: THREE.DoubleSide });
+    const pockets = [];
+    NICHES.forEach(([th, w, y0, y1], k) => {
+      const Rm = main.radiusAt(th, (y0 + y1) / 2), spring = y1 - w;
+      const topAt = (sA) => spring + Math.sqrt(Math.max(0, w * w - sA * sA));
+      pockets.push(gridGeometry(24, 24, (u, v) => {
+        const sA = (u - 0.5) * 2 * w * 0.995, y = lerp(y0, topAt(sA), v), dep = Math.pow(Math.sin(u * Math.PI) * Math.sin(v * Math.PI), 0.45);
+        return main.S(th + sA / Rm, main.tAtY(y), -WALL + 0.17 * dep);
+      }, { flip: true, uvScale: [1, 1] }));
+      const pts = [];
+      for (let i = 0; i <= 60; i++) {
+        const f = i / 60; let sA, y;
+        if (f < 0.2) { sA = -w; y = lerp(y0, spring, f / 0.2); } else if (f < 0.8) { const a = Math.PI - ((f - 0.2) / 0.6) * Math.PI; sA = Math.cos(a) * w; y = spring + Math.sin(a) * w; } else { sA = w; y = lerp(spring, y0, (f - 0.8) / 0.2); }
+        pts.push(main.S(th + sA / Rm, main.tAtY(y), -WALL - 0.03));
+      }
+      pts.push(pts[0].clone());
+      ribs.push(tube(pts, 0.045, 120, 8));
+      // sill lip
+      const sill = []; for (let i = 0; i <= 10; i++) { const sA = lerp(-w - 0.06, w + 0.06, i / 10); sill.push(main.S(th + sA / Rm, main.tAtY(y0 - 0.02), -WALL - 0.07)); }
+      ribs.push(tube(sill, 0.04, 20, 6));
+      // contents: a glowing crystal cluster, a coiled shell, or a pod lamp
+      const c = main.S(th, main.tAtY(y0 + 0.02), -WALL + 0.04);
+      if (k % 2 === 0) {
+        for (let i = 0; i < 4; i++) { const o = new THREE.OctahedronGeometry(0.05 + i * 0.012, 0); o.scale(1, 2.2, 1); o.rotateZ((i - 1.5) * 0.25); o.translate(c.x + (i - 1.5) * 0.06, c.y + 0.1 + i * 0.01, c.z); glow.push(o); }
+      } else {
+        const s2 = new THREE.SphereGeometry(0.09, 16, 12); s2.scale(1, 1.35, 1); s2.translate(c.x, c.y + 0.13, c.z); glow.push(s2);
+      }
+    });
+    const ribMat = M.lacquer;
+    const rm = new THREE.Mesh(merge(ribs), ribMat); rm.name = 'wallRibs'; rm.receiveShadow = true;
+    const fm = new THREE.Mesh(merge(fine), M.rib); fm.receiveShadow = true;
+    const nm = new THREE.Mesh(merge(pockets), nicheMat); nm.name = 'niches';
+    const gm = new THREE.Mesh(merge(glow), M.glowTeal);
+    group.add(rm, fm, nm, gm);
+  }
+
   /* ---------------- floor: polished shell tiles + rug */
   const pave = pavingTextures(1024);
   const floorMat = new THREE.MeshStandardMaterial({ name: 'innerFloor', map: pave.map, normalMap: pave.normal, roughness: 0.38, metalness: 0.05, color: new THREE.Color(1.0, 0.86, 0.72), envMapIntensity: 0.4 });
@@ -91,9 +195,6 @@ export function buildChitinInterior(house) {
   group.add(rug);
 
   /* ---------------- furniture */
-  const fabricTeal = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0.08, 0.32, 0.34), roughness: 0.85, sheen: 1, sheenColor: new THREE.Color(0.4, 0.8, 0.75), sheenRoughness: 0.5 });
-  const fabricPlum = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0.32, 0.1, 0.22), roughness: 0.85, sheen: 1, sheenColor: new THREE.Color(0.9, 0.5, 0.7), sheenRoughness: 0.5 });
-  const fabricGold = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0.55, 0.36, 0.12), roughness: 0.8, sheen: 1, sheenColor: new THREE.Color(1, 0.8, 0.5), sheenRoughness: 0.5 });
   const nacre = new THREE.MeshPhysicalMaterial({ name: 'nacre', color: new THREE.Color(0.55, 0.4, 0.32), roughness: 0.28, metalness: 0.25, clearcoat: 1, iridescence: 0.8, iridescenceIOR: 1.5, iridescenceThicknessRange: [250, 650], envMapIntensity: 0.5 });
 
   const at = (th, inset, y = 0) => { const r = main.radiusAt(th, 1.0) - WALL - inset; return new THREE.Vector3(C.x + Math.sin(th) * r, floorY + y, C.z + Math.cos(th) * r); };
@@ -104,9 +205,10 @@ export function buildChitinInterior(house) {
   group.add(shellTable(tableP, M, nacre));
   blockers.push({ x: tableP.x, z: tableP.z, r: 0.9 });
   // three shell seats around it
-  [[-0.6, fabricTeal], [1.35, fabricPlum], [3.4, fabricGold]].forEach(([a, fab]) => {
+  const F = FABRICS();
+  [[-0.6, F.teal, F.plum], [1.35, F.plum, F.gold], [3.4, F.gold, F.teal]].forEach(([a, fab, fab2]) => {
     const p = tableP.clone().add(new THREE.Vector3(Math.sin(a) * 1.35, 0, Math.cos(a) * 1.35));
-    group.add(shellSeat(p, a, M, nacre, fab));
+    group.add(shellSeat(p, a, M, nacre, fab, fab2, F));
     blockers.push({ x: p.x, z: p.z, r: 0.45 });
   });
 
@@ -130,16 +232,22 @@ export function buildChitinInterior(house) {
   // storage chest by the door
   {
     const th = 0.5, p = at(th, 0.45);
-    group.add(chest(p, facing(th), M));
-    blockers.push({ x: p.x, z: p.z, r: 0.45 });
+    const bag = newBag();
+    seedPod(bag, p, 0.85, R, { rotY: 0.4, glow: 'glowW' });
+    seedPod(bag, at(th + 0.16, 0.35), 0.6, R, { rotY: 1.2, glow: 'glowT' });
+    group.add(bagMeshes(bag, 'storagePods'));
+    blockers.push({ x: p.x, z: p.z, r: 0.5 });
   }
   // sleeping nest in the side pod
   {
     const pc = pod.center.clone(), dir = pc.clone().sub(C).setY(0).normalize();
     const p = pc.clone().addScaledVector(dir, 0.35);
-    group.add(nest(p, Math.atan2(dir.x, dir.z), fabricPlum, fabricGold, M));
-    blockers.push({ x: p.x, z: p.z, r: 1.05 });
-    const l = new THREE.PointLight(new THREE.Color(1.0, 0.55, 0.3), 2.0, 4.5, 2); l.position.set(pc.x, floorY + 2.6, pc.z);
+    const bed = chitinBed({ seed: 9 });
+    const pb = pc.clone().addScaledVector(dir, 0.3);
+    bed.group.position.copy(pb); bed.group.rotation.y = Math.atan2(dir.x, dir.z);
+    group.add(bed.group); lights.push(...bed.lights); anim.push(bed.update);
+    for (const f of [-0.7, 0, 0.7]) { const q = pb.clone().addScaledVector(dir, f); blockers.push({ x: q.x, z: q.z, r: 0.85 }); }
+    const l = new THREE.PointLight(new THREE.Color(1.0, 0.55, 0.3), 1.2, 4.5, 2); l.position.set(pc.x, floorY + 2.9, pc.z);
     group.add(l); lights.push(l);
     // a small hanging pod over the nest
     group.add(hangingPod(new THREE.Vector3(pc.x, floorY + 3.6, pc.z), 0.9, 0.12, M));
@@ -273,7 +381,7 @@ function shellTable(p, M, nacre) {
   return g;
 }
 
-function shellSeat(p, a, M, nacre, fabric) {
+function shellSeat(p, a, M, nacre, fabric, fabric2, F) {
   const g = new THREE.Group();
   const back = new THREE.Mesh(scallop(0.85, 11, 1.05, 0.3), nacre); back.castShadow = true; back.receiveShadow = true;
   // rolled rim along the fan edge
@@ -285,8 +393,13 @@ function shellSeat(p, a, M, nacre, fabric) {
   const backMat = back.material; backMat.side = THREE.DoubleSide;
   const baseG = new THREE.CylinderGeometry(0.34, 0.4, 0.3, 24); baseG.translate(0, 0.15, 0);
   const base = new THREE.Mesh(baseG, M.rib); base.castShadow = true;
-  const cush = new THREE.Mesh(new THREE.SphereGeometry(0.38, 24, 14), fabric); cush.scale.set(1, 0.32, 0.95); cush.position.y = 0.36; cush.castShadow = true;
-  g.add(back, base, cush);
+  // puffy tufted seat cushion with gold piping, and a small back pillow leaning on the shell
+  const cush = seatCushion({ r: 0.38, h: 0.07, fab: fabric, piping: F.pipingGold, button: M.nacre }); cush.position.y = 0.29;
+  const pil = new THREE.Group();
+  const pm = new THREE.Mesh(pillowGeometry({ w: 0.26, h: 0.11, d: 0.17, pinch: 0.4 }), fabric2); pm.castShadow = true;
+  pil.add(pm, new THREE.Mesh(tube(softBoxEquator({ w: 0.26, d: 0.17, e2: 0.25 }, 0, 96, 1.07), 0.01, 120, 5, true), F.pipingGold));
+  pil.position.set(0, 0.62, -0.2); pil.rotation.set(-1.2, 0, 0);
+  g.add(back, base, cush, pil);
   back.scale.z = -1; // concave side toward the sitter
   // local -z (the backrest side) points away from the table
   g.position.copy(p); g.rotation.y = a + Math.PI;
@@ -331,7 +444,7 @@ function wallShelves(car, th0, th1, heights, WALL, M, nacre, R, anim) {
         m = new THREE.Mesh(coil(0.09 + R() * 0.04), nacre);
       } else if (k < 0.75) { // stacked scroll-tablets
         m = new THREE.Group();
-        for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.13), i % 2 ? M.plank : M.rib); b.position.y = 0.02 + i * 0.045; b.rotation.y = (R() - 0.5) * 0.4; m.add(b); }
+        for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.13), i % 2 ? M.lacquer : M.rib); b.position.y = 0.02 + i * 0.045; b.rotation.y = (R() - 0.5) * 0.4; m.add(b); }
       } else { // crystal
         m = new THREE.Mesh(new THREE.OctahedronGeometry(0.06 + R() * 0.03, 0), R() < 0.5 ? M.glowTeal : M.glowWarm); m.scale.y = 1.8; m.position.y = 0.08;
       }
@@ -340,7 +453,7 @@ function wallShelves(car, th0, th1, heights, WALL, M, nacre, R, anim) {
       th += 0.07 + R() * 0.07;
     }
   }
-  const sm = new THREE.Mesh(merge(slabs), M.plank); sm.castShadow = sm.receiveShadow = true;
+  const sm = new THREE.Mesh(merge(slabs), M.lacquer); sm.castShadow = sm.receiveShadow = true;
   const bm = new THREE.Mesh(merge(brackets), M.rib);
   g.add(sm, bm, ...items);
   return g;
@@ -355,7 +468,7 @@ function coil(s) {
 
 function workbench(p, rotY, M, nacre, R) {
   const g = new THREE.Group();
-  const top = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.7), M.plank); top.position.y = 0.86; top.castShadow = top.receiveShadow = true;
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.7), M.lacquer); top.position.y = 0.86; top.castShadow = top.receiveShadow = true;
   const legs = [];
   for (const [x, z] of [[-0.65, -0.28], [0.65, -0.28], [-0.65, 0.28], [0.65, 0.28]]) legs.push(tube([new THREE.Vector3(x * 1.05, 0, z * 1.1), new THREE.Vector3(x, 0.45, z), new THREE.Vector3(x * 0.98, 0.84, z)], 0.04, 10, 6, false, (t) => 1.3 - t * 0.4));
   const lower = new THREE.BoxGeometry(1.3, 0.04, 0.5); lower.translate(0, 0.3, 0); legs.push(lower);
@@ -394,32 +507,6 @@ function basin(p, M, nacre) {
   };
 }
 
-function chest(p, rotY, M) {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.45, 0.5), M.plank); body.position.y = 0.225; body.castShadow = body.receiveShadow = true;
-  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.85, 20, 1, false, 0, Math.PI), M.plank); lid.rotation.z = Math.PI / 2; lid.position.y = 0.45; lid.castShadow = true;
-  const bands = [];
-  for (const x of [-0.32, 0.32]) { const b = new THREE.TorusGeometry(0.255, 0.025, 6, 20, Math.PI); b.rotateY(Math.PI / 2); b.translate(x, 0.45, 0); bands.push(b); const s = new THREE.BoxGeometry(0.05, 0.46, 0.52); s.translate(x, 0.225, 0); bands.push(s); }
-  g.add(body, lid, new THREE.Mesh(merge(bands), M.rib));
-  g.position.copy(p); g.rotation.y = rotY;
-  return g;
-}
-
-function nest(p, rotY, fabA, fabB, M) {
-  const g = new THREE.Group();
-  const prof = [[0, 0.05], [0.9, 0.05], [1.05, 0.2], [1.12, 0.42], [1.05, 0.55], [0.95, 0.52], [0.9, 0.4], [0, 0.32]].map(([x, y]) => new THREE.Vector2(x, y));
-  const shell = new THREE.Mesh(new THREE.LatheGeometry(prof, 48), M.bodyFine); shell.castShadow = shell.receiveShadow = true;
-  const rim = new THREE.TorusGeometry(1.0, 0.07, 8, 48); rim.rotateX(Math.PI / 2); rim.translate(0, 0.54, 0);
-  const rimM = new THREE.Mesh(rim, M.rib);
-  const mattress = new THREE.Mesh(new THREE.SphereGeometry(0.92, 32, 16), fabA); mattress.scale.set(1, 0.18, 1); mattress.position.y = 0.4; mattress.receiveShadow = true;
-  const blanket = new THREE.Mesh(new THREE.SphereGeometry(0.7, 28, 14, 0, TAU, 0, Math.PI / 2), fabB); blanket.scale.set(1.05, 0.2, 0.8); blanket.position.set(0, 0.45, -0.15);
-  const pil1 = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 12), fabB); pil1.scale.set(1, 0.42, 0.65); pil1.position.set(-0.3, 0.55, 0.55);
-  const pil2 = pil1.clone(); pil2.material = fabA; pil2.position.set(0.32, 0.55, 0.5);
-  g.add(shell, rimM, mattress, blanket, pil1, pil2);
-  g.position.copy(p); g.rotation.y = rotY;
-  return g;
-}
-
 function hangingPod(p, cordLen, r, M) {
   const g = new THREE.Group();
   const cord = new THREE.Mesh(tube([p.clone().add(new THREE.Vector3(0, cordLen, 0)), p.clone().add(new THREE.Vector3(0, r * 1.2, 0))], 0.008, 4, 4), M.metal);
@@ -440,8 +527,7 @@ function sconce(p, th, M) {
 export function glowPlant(p, R, M, s = 1) {
   // a squat shell pot with curling glow-tipped fronds
   const g = new THREE.Group();
-  const prof = [[0, 0], [0.18, 0], [0.24, 0.12], [0.26, 0.3], [0.22, 0.36], [0.2, 0.33], [0, 0.3]].map(([x, y]) => new THREE.Vector2(x * s, y * s));
-  const pot = new THREE.Mesh(new THREE.LatheGeometry(prof, 24), M.rib); pot.castShadow = true;
+  const pot = new THREE.Mesh(shellPotGeometry(s), M.nacre); pot.castShadow = true;
   g.add(pot);
   const stalks = [], tips = [];
   const n = 5 + Math.floor(R() * 4);

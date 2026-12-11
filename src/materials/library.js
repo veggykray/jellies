@@ -25,6 +25,10 @@ export function materials() {
     glowPink: new THREE.MeshStandardMaterial({ name: 'glowPink', color: 0x000000, emissive: new THREE.Color(1.0, 0.4, 0.75), emissiveIntensity: 3 }),
     // a glowing seed-pod: translucent skin, bright core shows through
     podSkin: new THREE.MeshPhysicalMaterial({ name: 'podSkin', color: new THREE.Color(1.0, 0.75, 0.45), emissive: new THREE.Color(1.0, 0.5, 0.18), emissiveIntensity: 2.2, roughness: 0.35, clearcoat: 1, sheen: 1, sheenColor: new THREE.Color(1, 0.8, 0.5) }),
+    // mother-of-pearl shell for pots, seats and fittings (thin-film colour shift)
+    nacre: new THREE.MeshPhysicalMaterial({ name: 'nacreShared', color: new THREE.Color(0.42, 0.26, 0.3), roughness: 0.22, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.1, iridescence: 1, iridescenceIOR: 1.45, iridescenceThicknessRange: [250, 750], sheen: 0.4, sheenColor: new THREE.Color(0.7, 0.9, 1.0), envMapIntensity: 0.45 }),
+    // dark lacquered shell for shelves, tables and chests (replaces Earth-like wood)
+    lacquer: new THREE.MeshPhysicalMaterial({ name: 'lacquerShell', color: new THREE.Color(0.22, 0.1, 0.12), roughness: 0.25, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.08, iridescence: 0.9, iridescenceIOR: 1.5, iridescenceThicknessRange: [300, 800], envMapIntensity: 0.7 }),
     metal: new THREE.MeshStandardMaterial({ name: 'darkMetal', color: new THREE.Color(0.18, 0.12, 0.08), roughness: 0.35, metalness: 0.85 }),
   };
   return LIB;

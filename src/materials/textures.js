@@ -11,6 +11,7 @@ export function plateHalfWidth(v) {
   return Math.pow(Math.max(0, 1 - Math.pow(s, 2.1)), 0.62);
 }
 
+const TAU = Math.PI * 2;
 const cache = new Map();
 const memo = (k, f) => { if (!cache.has(k)) cache.set(k, f()); return cache.get(k); };
 
@@ -157,6 +158,80 @@ export function rugTexture(S = 512) {
     const edge = r > 0.98 ? 0 : 1;
     return [c[0] * m * weave, c[1] * m * weave, c[2] * m * weave, edge];
   }, { srgb: true }));
+}
+
+
+// Jellyfish bell net: a lace of branching veins (Voronoi cell walls, two scales) plus a bright main
+// canal down the middle of each tile (u wraps around the bell, v runs crown -> rim). r = vein strength.
+export function bellNetTexture(S = 512) {
+  return memo('bellnet' + S, () => {
+    const big = voronoi(6, 71, 0.9), small = voronoi(15, 72, 1), n = valueNoise2(73);
+    return dataTexture(S, S, (u, v) => {
+      const wu = u + (n.fbm(u, v, 3, 3) - 0.5) * 0.06;
+      const a = big(wu, v), ea = a.d2 - a.d1, netA = (1 - smoothstep(0.01, 0.05, ea)) * (0.7 + 0.3 * n.fbm(u, v, 8, 2));
+      const b = small(u, v), eb = b.d2 - b.d1, netB = (1 - smoothstep(0.006, 0.035, eb)) * 0.35;
+      const cu = Math.abs(((wu + 1) % 1) - 0.5), canal = Math.pow(1 - smoothstep(0.0, 0.035, cu), 1.4);
+      const node = a.d1 < 0.06 ? (1 - a.d1 / 0.06) * 0.4 : 0;
+      const vein = clamp(Math.max(netA, netB, canal, node), 0, 1);
+      return [vein, vein, vein, 1];
+    }, { repeat: true });
+  });
+}
+
+// Soft fabric: fine woven velvet with a faint quilted diamond (albedo multiplier + bump), tileable
+export function fabricTextures(S = 256) {
+  return memo('fabric' + S, () => {
+    const n = valueNoise2(81);
+    const hgt = new Float32Array(S * S);
+    const map = dataTexture(S, S, (u, v, x, y) => {
+      const weave = 0.5 + 0.25 * Math.sin(u * TAU * 64) * Math.sin(v * TAU * 64);
+      const d1 = Math.abs(((u + v) * 4) % 1 - 0.5), d2 = Math.abs(((u - v + 1) * 4) % 1 - 0.5);
+      const quilt = 1 - smoothstep(0.0, 0.06, Math.min(d1, d2));
+      const fuzz = n.fbm(u, v, 32, 3);
+      hgt[y * S + x] = weave * 0.15 - quilt * 0.8 + fuzz * 0.2;
+      const t = 0.82 + weave * 0.12 + fuzz * 0.12 - quilt * 0.25;
+      return [t, t, t, 1];
+    }, { repeat: true });
+    return { map, bump: normalTexture(hgt, S, S, S / 60, true) };
+  });
+}
+
+// Inner shell wall: rows of overlapping plates (scale seams), each plate with fine growth lines,
+// and a glowing vein network. u wraps around the room, v runs down the wall.
+// map: warm albedo tint; emissive: bioluminescent veins (rgb); bump via normal map.
+export function shellWallTextures(W = 1024, H = 512, { cols = 22, rows = 3 } = {}) {
+  return memo('shellwall' + W + 'x' + H + cols + rows, () => {
+    const n = valueNoise2(91), vv = voronoi(10, 92, 0.9);
+    const hgt = new Float32Array(W * H), col = new Float32Array(W * H * 3), em = new Float32Array(W * H * 3);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const u = (x + 0.5) / W, v = (y + 0.5) / H;
+      const rowF = v * rows, row = Math.floor(rowF), fv = rowF - row;
+      const shift = (row % 2) * 0.5, cu = u * cols + shift + (n.fbm(u, v, 4, 2) - 0.5) * 0.35 * (0.5 + fv), ci = Math.floor(cu), fu = cu - ci;
+      // scalloped lower edge of each plate (plates of the row above overlap downward)
+      const scal = 0.7 + 0.28 * Math.sin(fu * Math.PI);
+      const side = Math.min(fu, 1 - fu);
+      const inPlate = fv < scal;
+      const seamV = inPlate ? 1 - smoothstep(0.0, 0.035, scal - fv) : 1;
+      const seamU = 1 - smoothstep(0.0, 0.03, side);
+      const seam = Math.max(seamV, seamU * 0.8);
+      const growth = 0.5 + 0.5 * Math.sin((scal - fv) * 22 + n(u, v, 16) * 4);
+      const ridge = Math.pow(0.5 + 0.5 * Math.cos((fu - 0.5) * TAU * 5), 6) * 0.3;
+      const dome = Math.sin(Math.min(1, fv / scal) * Math.PI * 0.95) * Math.sin(fu * Math.PI);
+      hgt[y * W + x] = dome * 0.9 + growth * 0.025 + ridge * 0.12 - seam * 0.9;
+      const id = (Math.sin(ci * 12.9898 + row * 78.233) * 43758.5453) % 1, pid = Math.abs(id);
+      const k = (y * W + x) * 3, tone = (0.8 + pid * 0.35) * (1 - seam * 0.55) * (0.92 + growth * 0.08);
+      col[k] = 0.62 * tone; col[k + 1] = (0.42 + pid * 0.06) * tone; col[k + 2] = (0.30 + (1 - pid) * 0.08) * tone;
+      // veins: voronoi lace, brighter near plate centres, fading at seams
+      const wu2 = u + (n.fbm(u, v, 6, 3) - 0.5) * 0.05, c = vv(((wu2 % 1) + 1) % 1, v), e = c.d2 - c.d1, vein = (1 - smoothstep(0.002, 0.012, e)) * (1 - seam) * Math.pow(n.fbm(u, v, 6, 2), 1.5) * 1.4;
+      const teal = pid > 0.5;
+      // linear emissive: a faint warm base glow (light through the shell) + teal / amber veins
+      const base = 0.6 + 0.4 * (1 - seam) * dome;
+      em[k] = 0.11 * base + vein * (teal ? 0.04 : 0.45); em[k + 1] = 0.05 * base + vein * (teal ? 0.35 : 0.2); em[k + 2] = 0.022 * base + vein * (teal ? 0.32 : 0.06);
+    }
+    const map = dataTexture(W, H, (u, v, x, y) => { const k = (y * W + x) * 3; return [col[k], col[k + 1], col[k + 2], 1]; }, { srgb: true, repeat: true });
+    const emissive = dataTexture(W, H, (u, v, x, y) => { const k = (y * W + x) * 3; return [em[k], em[k + 1], em[k + 2], 1]; }, { repeat: true });
+    return { map, emissive, normal: normalTexture(hgt, W, H, W / 90, true) };
+  });
 }
 
 export const TEX = { plateTextures, filmTexture, veinTextures, pavingTextures, membraneTexture, plankTextures, rugTexture };

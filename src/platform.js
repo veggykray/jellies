@@ -6,7 +6,8 @@ import { materials, planarUV } from './materials/library.js';
 import { plateColor } from './materials/chitin.js';
 import { makeCarapace, buildPlates, carapacePlates } from './buildings/carapace.js';
 import { glowPlant } from './buildings/chitinInterior.js';
-import { FLOOR_Y } from './jellyfish.js';
+import { FLOOR_Y, makeTendrils } from './jellyfish.js';
+import { newBag, bagMeshes, seedPod, tendrilLamp, balustrade, stationsAlong } from './props.js';
 import { rng, merge, tube, gridGeometry, lerp, clamp } from './util.js';
 
 const TAU = Math.PI * 2;
@@ -45,52 +46,33 @@ export function buildPlatform() {
   group.add(rootMesh);
 
   /* ---------------- bridge */
-  const bridge = buildBridge(M);
+  const bag = newBag();
+  const bridge = buildBridge(M, bag, R);
   group.add(bridge.group);
 
-  /* ---------------- railings around both islands, gaps where the bridge lands */
+  /* ---------------- coral-rib balustrades around both islands, gaps where the bridge lands */
   const bridgeEndA = bridge.at(0.0), bridgeEndB = bridge.at(1.0);
-  const rails = [];
-  railing(new THREE.Vector3(0, 0, 0), MAIN_R, angleOf(bridgeEndA, new THREE.Vector3()), 0.14, 2.3, rails);
-  railing(POD_C, POD_R, angleOf(bridgeEndB, POD_C), 0.42, 1.6, rails);
-  const railMesh = new THREE.Mesh(merge(rails), M.ribDark); railMesh.castShadow = true; railMesh.name = 'railings';
-  group.add(railMesh);
+  edgeBalustrade(bag, new THREE.Vector3(0, 0, 0), MAIN_R, angleOf(bridgeEndA, new THREE.Vector3()), 0.14, R);
+  edgeBalustrade(bag, POD_C, POD_R, angleOf(bridgeEndB, POD_C), 0.42, R);
 
-  /* ---------------- lamps */
-  const lampGeo = [], lampGlow = [];
-  const lamp = (x, z, rotY, h = 3.4) => {
-    const pts = [], up = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3(Math.sin(rotY), 0, Math.cos(rotY));
-    for (let i = 0; i <= 10; i++) {
-      const f = i / 10, a = f * f * 2.2;
-      pts.push(new THREE.Vector3(x, 0, z).addScaledVector(up, Math.sin(Math.min(a, Math.PI / 2)) * 0 + f * h - Math.max(0, f - 0.8) * 1.6).addScaledVector(d, Math.max(0, f - 0.65) * 2.2));
-    }
-    lampGeo.push(tube(pts, 0.07, 40, 6, false, (t) => 1.5 - t * 0.8));
-    const base = new THREE.CylinderGeometry(0.18, 0.28, 0.25, 12); base.translate(x, 0.12, z); lampGeo.push(base);
-    const tip = pts[pts.length - 1];
-    const cap = new THREE.ConeGeometry(0.16, 0.14, 12); cap.translate(tip.x, tip.y - 0.1, tip.z); lampGeo.push(cap);
-    const bulb = new THREE.SphereGeometry(0.15, 16, 12); bulb.scale(1, 1.4, 1); bulb.translate(tip.x, tip.y - 0.35, tip.z); lampGlow.push(bulb);
-    blockers.push({ x, z, r: 0.35 });
-  };
+  /* ---------------- glowing tendrils trailing under the island edges */
+  const tendrilCol = new THREE.Color(1.0, 0.62, 0.82);
+  group.add(makeTendrils({ n: 70, center: new THREE.Vector3(0, 0, 0), rMin: 11, rMax: 15.2, y0: -0.8, lenMin: 5, lenMax: 16, radius: 0.07, color: tendrilCol, alpha: 0.5, seed: 91 }));
+  group.add(makeTendrils({ n: 22, center: POD_C.clone(), rMin: 2.5, rMax: 4.5, y0: -0.6, lenMin: 3, lenMax: 9, radius: 0.06, color: new THREE.Color(0.6, 1.0, 0.92), alpha: 0.5, seed: 92 }));
+
+  /* ---------------- tendril lamps (curling stalks with anemone bulbs) */
+  const lamp = (x, z, rotY, h = 3.0) => { tendrilLamp(bag, x, z, rotY, h, R); blockers.push({ x, z, r: 0.4 }); };
   for (const th of [0.72, -0.55, -1.6, 2.5, -2.6, BRIDGE_TH + 0.22, BRIDGE_TH - 0.22]) {
-    const r = MAIN_R(th) - 0.7; lamp(Math.sin(th) * r, Math.cos(th) * r, th + Math.PI * 0.9);
+    const r = MAIN_R(th) - 0.85; lamp(Math.sin(th) * r, Math.cos(th) * r, th + Math.PI, 2.9 + R() * 0.6);
   }
-  lamp(POD_C.x + 3.4, POD_C.z - 2.4, -2.2, 3.0);
-  const lm = new THREE.Mesh(merge(lampGeo), M.ribDark); lm.castShadow = true;
-  const lg = new THREE.Mesh(merge(lampGlow), M.podSkin);
-  group.add(lm, lg);
+  lamp(POD_C.x + 3.2, POD_C.z - 2.3, -2.2 + Math.PI, 2.6);
 
-  /* ---------------- clutter: crates, urns, sacks, plants, coral, glow bulbs, bench */
-  const crateGeo = [], crateTrim = [];
-  const crate = (x, y, z, s, rot) => {
-    const b = new THREE.BoxGeometry(s, s * 0.8, s * 0.9); b.rotateY(rot); b.translate(x, y + s * 0.4, z); planarUVBox(b, s); crateGeo.push(b);
-    for (const k of [-1, 1]) for (const j of [-1, 1]) { const e = new THREE.BoxGeometry(0.06, s * 0.82, 0.06); e.translate(k * s / 2, 0, j * s * 0.45); e.rotateY(rot); e.translate(x, y + s * 0.4, z); crateTrim.push(e); }
-  };
-  crate(6.2, 0, 7.0, 0.9, 0.3); crate(7.1, 0, 6.6, 0.8, -0.2); crate(6.6, 0.72, 6.8, 0.7, 0.6); crate(6.8, 0, 8.0, 0.75, 1.0);
-  crate(-7.4, 0, 3.2, 0.85, -0.4); crate(-7.9, 0, 4.1, 0.7, 0.2);
+  /* ---------------- clutter: sealed seed pods, urns, plants, coral, glow bulbs, bench */
+  const pod = (x, z, s, o = {}) => seedPod(bag, new THREE.Vector3(x, o.y ?? 0, z), s, R, { rotY: R() * TAU, ...o });
+  pod(6.2, 7.0, 1.25); pod(7.1, 6.5, 1.05, { glow: 'glowP' }); pod(6.9, 7.9, 0.95); pod(5.7, 7.9, 0.7, { glow: 'glowW' });
+  pod(7.75, 7.3, 0.8, { tilt: 0.55, y: 0.12 });
+  pod(-7.4, 3.2, 1.15, { glow: 'glowP' }); pod(-7.9, 4.1, 0.9); pod(-6.9, 2.6, 0.65, { glow: 'glowW' });
   blockers.push({ x: 6.7, z: 7.2, r: 1.3 }, { x: -7.6, z: 3.6, r: 0.95 });
-  const cm = new THREE.Mesh(merge(crateGeo), M.plank); cm.castShadow = cm.receiveShadow = true;
-  const ct = new THREE.Mesh(merge(crateTrim), M.ribDark); ct.castShadow = true;
-  group.add(cm, ct);
   // shell urns with stoppers
   const urnProf = [[0, 0], [0.16, 0], [0.22, 0.08], [0.3, 0.3], [0.28, 0.5], [0.16, 0.66], [0.12, 0.72], [0.15, 0.76], [0.0, 0.78]].map(([x, y]) => new THREE.Vector2(x, y));
   const urns = [], stoppers = [];
@@ -132,7 +114,8 @@ export function buildPlatform() {
   {
     const bx = -9.5, bz = 8.6, rot = Math.atan2(-bx, -bz) + Math.PI;
     const g = new THREE.Group();
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.1, 0.55), M.plank); seat.position.y = 0.48; seat.castShadow = seat.receiveShadow = true;
+    const seatG = new THREE.SphereGeometry(1, 40, 12); seatG.scale(1.08, 0.07, 0.32);
+    const seat = new THREE.Mesh(seatG, M.nacre); seat.position.y = 0.5; seat.castShadow = seat.receiveShadow = true;
     const legs = [];
     for (const x of [-0.8, 0.8]) legs.push(tube([new THREE.Vector3(x, 0, -0.2), new THREE.Vector3(x * 1.05, 0.25, 0), new THREE.Vector3(x, 0.45, 0.15)], 0.05, 10, 6));
     const backPts = []; for (let i = 0; i <= 12; i++) { const f = i / 12; backPts.push(new THREE.Vector3(lerp(-1.0, 1.0, f), 0.95 + Math.sin(f * Math.PI) * 0.18, -0.3)); }
@@ -143,6 +126,8 @@ export function buildPlatform() {
     group.add(g);
     blockers.push({ x: bx, z: bz, r: 1.05 });
   }
+
+  group.add(bagMeshes(bag, 'streetProps'));
 
   /* ---------------- shelter on the small platform (re-uses the carapace kit) */
   const shelter = buildShelter(M, R);
@@ -167,12 +152,6 @@ export function buildPlatform() {
 }
 
 function angleOf(p, c) { return Math.atan2(p.x - c.x, p.z - c.z); }
-
-function planarUVBox(g, s) {
-  const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
-  for (let i = 0; i < p.count; i++) uv.setXY(i, uv.getX(i), uv.getY(i));
-  return g;
-}
 
 // an island slab: paved top inside rFn, rounded lip, tapering lumpy underside
 function island(c, rFn, depth, M, R) {
@@ -199,34 +178,17 @@ function island(c, rFn, depth, M, R) {
   return g;
 }
 
-function railing(c, rFn, gapTh, gapHalf, spacing, out) {
-  // posts along the edge and a handrail, broken at the bridge gap
-  const segs = [];
-  let cur = [];
-  const N = 360;
+// coral-rib balustrade round an island edge, leaving a gap where the bridge lands
+function edgeBalustrade(bag, c, rFn, gapTh, gapHalf, R) {
+  const pts = [], N = 720;
   for (let i = 0; i <= N; i++) {
-    const th = gapTh + gapHalf + (i / N) * (TAU - 2 * gapHalf);
-    const r = rFn(th) - 0.32;
-    cur.push(new THREE.Vector3(c.x + Math.sin(th) * r, 0, c.z + Math.cos(th) * r));
+    const th = gapTh + gapHalf + (i / N) * (TAU - 2 * gapHalf), r = rFn(th) - 0.32;
+    pts.push(new THREE.Vector3(c.x + Math.sin(th) * r, 0, c.z + Math.cos(th) * r));
   }
-  segs.push(cur);
-  for (const s of segs) {
-    let acc = 0;
-    const top = s.map((p) => p.clone().setY(1.02)), mid = s.map((p) => p.clone().setY(0.55));
-    out.push(tube(top.filter((_, i) => i % 3 === 0 || i === top.length - 1), 0.045, s.length, 6), tube(mid.filter((_, i) => i % 3 === 0 || i === mid.length - 1), 0.025, s.length, 5));
-    for (let i = 0; i < s.length; i++) {
-      if (i > 0) acc += s[i].distanceTo(s[i - 1]);
-      if (i === 0 || i === s.length - 1 || acc >= spacing) {
-        acc = 0;
-        const p = s[i];
-        out.push(tube([p.clone().setY(0), p.clone().setY(0.35).add(new THREE.Vector3(0.03, 0, 0.03)), p.clone().setY(0.8), p.clone().setY(1.08)], 0.045, 10, 6, false, (t) => 1.4 - t * 0.6));
-        const knob = new THREE.SphereGeometry(0.075, 10, 8); knob.translate(p.x, 1.1, p.z); out.push(knob);
-      }
-    }
-  }
+  balustrade(bag, stationsAlong(pts, 0.42, (p) => new THREE.Vector3(p.x - c.x, 0, p.z - c.z).normalize()), R, { postEvery: 6 });
 }
 
-function buildBridge(M) {
+function buildBridge(M, bag, R) {
   const start = new THREE.Vector3(Math.sin(BRIDGE_TH) * MAIN_R(BRIDGE_TH), 0, Math.cos(BRIDGE_TH) * MAIN_R(BRIDGE_TH));
   const dirA = start.clone().normalize();
   const toPod = POD_C.clone().sub(start).normalize();
@@ -269,16 +231,13 @@ function buildBridge(M) {
     const edge = [], top = [], midR = [];
     for (let i = 0; i <= 60; i++) { const { p, side } = frame(i / 60); edge.push(p.clone().addScaledVector(side, sd * 1.4).add(new THREE.Vector3(0, -0.02, 0))); top.push(p.clone().addScaledVector(side, sd * 1.22).add(new THREE.Vector3(0, 1.05, 0))); midR.push(p.clone().addScaledVector(side, sd * 1.22).add(new THREE.Vector3(0, 0.55, 0))); }
     ribs.push(tube(edge, 0.12, 120, 8));
-    rails.push(tube(top, 0.05, 120, 6), tube(midR, 0.028, 120, 5));
-    const n = Math.round(len / 1.3);
-    for (let i = 0; i <= n; i++) {
-      const { p, side } = frame(lerp(0.06, 0.94, i / n)), b = p.clone().addScaledVector(side, sd * 1.22);
-      rails.push(tube([b, b.clone().add(new THREE.Vector3(0, 0.5, 0)).addScaledVector(side, sd * 0.04), b.clone().add(new THREE.Vector3(0, 1.08, 0))], 0.04, 8, 5, false, (t) => 1.3 - t * 0.5));
-    }
+    // coral-rib balustrade along each side of the deck
+    const n = Math.max(8, Math.round(len / 0.42)), st = [];
+    for (let i = 0; i <= n; i++) { const { p, side } = frame(lerp(0.03, 0.97, i / n)); st.push({ p: p.clone().addScaledVector(side, sd * 1.22), o: side.clone().multiplyScalar(sd) }); }
+    balustrade(bag, st, R, { postEvery: 7 });
   }
   const ribMesh = new THREE.Mesh(merge(ribs), M.rib); ribMesh.castShadow = true;
-  const railMesh = new THREE.Mesh(merge(rails), M.ribDark); railMesh.castShadow = true;
-  g.add(ribMesh, railMesh);
+  g.add(ribMesh);
   // nearest point on the deck centreline (for walking)
   const samples = [];
   for (let i = 0; i <= 120; i++) { const s = i / 120; samples.push({ s, p: at(s) }); }
