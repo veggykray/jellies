@@ -6,11 +6,11 @@ import { chromium } from 'playwright-core';
 const label = process.argv[2] || 'run';
 const base = process.env.URL || 'http://127.0.0.1:5210/';
 const W = +(process.env.W || 1536), H = +(process.env.H || 760), DPR = +(process.env.DPR || 2.5);
-const VIEWS = (process.env.VIEWS || 'wide,front,interior,bed').split(',');
+const VIEWS = (process.env.VIEWS || 'wide,front,interior,bed,town,streets,hall,tower').split(',');
 const QS = (process.env.QS || 'low,medium,high').split(',');
 const SECS = +(process.env.SECS || 3);
 // the bed view: standing in the main room looking through the arch into the sleeping pod
-const SPECIAL = { bed: { walk: [0.3, -2.4, -1.18, -0.2] } };
+const SPECIAL = { bed: { walk: [0.3, -2.4, -1.18, -0.2] }, hall: { inside: 'hearth' }, tower: { inside: 'stargazer' } };
 
 const browser = await chromium.launch({
   channel: process.env.CHANNEL || 'msedge', headless: true,
@@ -31,6 +31,11 @@ for (const q of QS) {
   for (const v of VIEWS) {
     const sp = SPECIAL[v];
     if (sp?.walk) await page.evaluate((w) => window.__app.walk(...w), sp.walk);
+    else if (sp?.inside) await page.evaluate((id) => { // just inside a district building's door, looking in
+      const b = window.__app.building(id), [cx, , cz] = b.center, [dx, , dz] = b.door, l = Math.hypot(dx - cx, dz - cz);
+      const vx = (dx - cx) / l, vz = (dz - cz) / l;
+      window.__app.walk(cx + vx * l * 0.55, cz + vz * l * 0.55, Math.atan2(vx, vz), -0.1, b.base + 0.3);
+    }, sp.inside);
     else await page.evaluate((k) => window.__app.view(k), v);
     await page.waitForTimeout(1500); // let shaders compile and shadows settle
     const r = await page.evaluate(async (secs) => {

@@ -1,6 +1,6 @@
 # Chitin House · Jellyfish District
 
-One detailed chitin (beetle-shell) house, inside the bell of a giant flying jellyfish, above a sea of clouds at golden hour. It's the first piece of the alien-world exhibit. Everything is built in code: no 3D model files and no image textures. The three reference images are in `reference/`.
+One detailed chitin (beetle-shell) house and a walkable town of twelve more, inside the bell of a giant flying jellyfish, above a sea of clouds at golden hour. It's the first piece of the alien-world exhibit. Everything is built in code: no 3D model files and no image textures. The three reference images are in `reference/`.
 
 ## Run it
 
@@ -18,11 +18,32 @@ Then open **http://127.0.0.1:5210/** in Chrome or Edge.
 | | |
 |---|---|
 | **Orbit view** (default) | drag to orbit · scroll to zoom · right-drag to pan |
-| **Views** panel | Front, Roof, Doorway, Interior, Bridge, Jellyfish, Wide, Below |
+| **Views** panel | Front, Roof, Doorway, Interior, Bridge, Jellyfish, Town, Streets, Ramp, Above, Wide, Below |
 | **Walk in** button, or **F** / **Tab** | switch to first-person walking |
 | Walking | W A S D to move · Shift to run · click to look with the mouse (Esc frees the mouse) or drag to look · arrow keys also work |
 
 When walking, the front door swings open as you approach it. You can go up the steps, into the house, and through the arch into the sleeping pod. You can also cross the bridge to the round platform. Walls, furniture and the shell balustrades stop you, so you can't walk off the edge.
+
+**Down to the town:** there's a gap in the balustrade on the left of the platform (looking from the house's front). A ramp with coral railings spirals from there down to the jellyfish floor. Down there a ring street runs round under the platform, with winding paved paths, glowing kerbs and lamps leading to each of the twelve buildings. Walk up the steps and the door swings open; every building has a furnished interior, and the towers have a spiral stair up to an upper floor. (A walkability check, `node tools/navcheck.mjs`, confirms that every door and every tower's upper floor can be reached on foot from the platform.)
+
+## The town (12 buildings)
+
+| Building | Type | What it is | Inside |
+|---|---|---|---|
+| Cloudwatch Lookout | tower | lookout | a table and gear racks below; benches under the windows and a spyglass up top |
+| The Brood House | dome | big family home | three pod beds, a family table with shell seats, shelves, a rug |
+| Shellwright's Workshop | hall | workshop | workbenches, tool racks, hanging parts, a half-built pod-boat on trestles |
+| Stargazer's Spire | tower | stargazer | star charts, then up the spiral stair to the great lens |
+| Elder's Rest | dome | elder's home | a grand pod bed, a shell chair, shelves of curios, a glowing basin, plants |
+| Hearth Hall | hall | kitchen | the hearth with its hanging pot, a long table, hanging food, pot shelves |
+| Lamp-Keeper's Tower | tower | lamp-keeper | a bench of lamp parts and baskets of glow pods below; the great caged lamp up top |
+| Nursery Pod | dome | nursery | rocking cradles with turning mobiles, soft poufs, a rug |
+| Hermit's Shell | dome | single dweller | one bed, a writing table, a quiet chair, shelves of keepsakes |
+| Skyray Rookery | tower | rookery (skyray keeper) | perch trees with nests and eggs, sacks of feed |
+| Weaver's Home | dome | weaver's home | a loom, cloth hanging from the rafters, yarn baskets |
+| Trading Hall | hall | shop / trading hall | a curved counter, shelves of goods, baskets out front |
+
+Only one interior is drawn at a time: the nearest one (within about 20 m). Each is built the first time you come close and then kept.
 
 Press **P** at any time for the stats overlay: fps, frame time, draw calls, triangles, textures, shader programs, real lights, render size and which GPU the browser is using.
 
@@ -31,7 +52,7 @@ Press **P** at any time for the stats overlay: fps, frame time, draw calls, tria
 The **Quality** panel (Low / Medium / High) changes these settings, and it is remembered between visits:
 
 - render resolution: Low and Medium draw at 1× (the browser scales it up to the screen), High at 1.5×
-- shadow sharpness (1024 / 1024 / 2048 shadow map)
+- shadow sharpness (2048 / 2048 / 4096 shadow map, covering the whole town)
 - post-processing: Low = none; Medium = bloom, edge smoothing (SMAA) and filmic colour; High = also ambient-occlusion shading (at half resolution)
 - how many tentacles and cloud puffs are drawn
 
@@ -55,12 +76,21 @@ src/jellyfish.js           bell (net-veined pearly membrane, scalloped rim), bod
                            distant jellyfish with mini cities; glowing tendrils for platform edges
 src/platform.js            paved island, ribbed bridge, round platform + shelter, clutter, walking areas
 src/props.js               alien street props: sealed seed pods, tendril lamps, coral-rib balustrades, shell pots
-src/district.js            lower-detail background houses and towers on the jellyfish floor
+src/jellies.js             the list of jellyfish in the scene (today: the Chitin Quarter) and their 12 buildings
+src/jelly.js               buildJelly(): one jellyfish + platform + hero house + town + streets + interiors + walking rules
+src/district.js            the town: every building batched per material, near/far detail, opening doors
+src/streets.js             the ramp down from the platform, the ring street, paths to every door, lamps and kerbs
+src/interiors.js           shows only the nearest interior, builds interiors on approach, lends them the two lights
+src/nav.js                 walking rules on several levels (platform, ramp, floor, plinths, stairs, upper floors)
 src/buildings/carapace.js  reusable shell-building kit (shell surface, openings, overlapping plates, frames)
 src/buildings/chitinHouse.js     the hero house exterior (plates, porch arch, door, windows, side pod, plinth, steps)
 src/buildings/chitinInterior.js  inside: plated, vein-lit walls with ribs and glowing niches, glowing plate ceiling,
                                  rafters, furniture, lamps, basin
 src/buildings/softFurnishings.js velvet fabrics, tufted cushions, pillows, and the hooded chitin bed
+src/buildings/districtBuilding.js  a town building (dome / tower / hall): shell, plates, doorway, door, windows,
+                                 plinth and steps, tower stairs, near and far levels, walking rules
+src/buildings/interiorKit.js     the interior kit: the shell room, tower levels and ~35 seeded furniture pieces
+src/buildings/districtInteriors.js  a room recipe for each building function (family, workshop, kitchen, …)
 src/materials/chitin.js    iridescent plate / body / rib materials
 src/materials/textures.js  procedural textures (plates, root veins, paving, membrane, bell net, inner wall plates,
                            fabric, planks, rug)
@@ -72,10 +102,15 @@ src/quality.js             Low / Medium / High settings + automatic resolution s
 tools/shot.mjs             headless Edge screenshot tool (node tools/shot.mjs shots front roof wide)
 tools/perf.mjs             frame-time benchmark of every view at every quality level (node tools/perf.mjs)
 tools/profile.mjs          what each part of the scene costs (node tools/profile.mjs high front)
+tools/round4.mjs           screenshots inside every town building (node tools/round4.mjs shots/round4)
+tools/navcheck.mjs         walkability check: can you reach every door and upper floor on foot?
+ROADMAP.md                 the plan for more themed jellyfish, tunnels between them, and keeping it fast
 ```
 
 ## Adding more building types
 
-New buildings (workshops, halls, towers, bridges) should go in `src/buildings/`. They can reuse `carapace.js`: give `makeCarapace()` a different profile, then use `carapacePlates()` / `buildPlates()` for the roof and `buildShell()` with openings for the walls. `src/district.js` already does this for three simple types (dome, tower and hall).
+New buildings (workshops, halls, towers, bridges) should go in `src/buildings/`. They can reuse `carapace.js`: give `makeCarapace()` a different profile, then use `carapacePlates()` / `buildPlates()` for the roof and `buildShell()` with openings for the walls. `src/buildings/districtBuilding.js` does this for three types (dome, tower and hall).
+
+To add a building to the town, add an entry to the `buildings` list in `src/jellies.js` (type, function, angle, distance, size, seed). A new function needs a room recipe in `src/buildings/districtInteriors.js`, built from the pieces in `interiorKit.js`.
 
 Follow the performance rules in PERF-NOTES.md: shared materials, `bakeStatic()` at the end of the builder, a far (LOD) version, interiors only when near, no new real lights (glow halos instead), and only big shapes cast shadows.

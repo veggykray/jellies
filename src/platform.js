@@ -18,7 +18,7 @@ const POD_C = new THREE.Vector3(25.5, 0, 11.5);
 const POD_R = (th) => 4.7 + 0.2 * Math.sin(3 * th + 0.5);
 const BRIDGE_TH = 1.25, BRIDGE_HALF = 1.3;
 
-export function buildPlatform() {
+export function buildPlatform({ gaps = [] } = {}) {
   const M = materials();
   const R = rng(4242);
   const group = new THREE.Group(); group.name = 'platform';
@@ -53,8 +53,8 @@ export function buildPlatform() {
 
   /* ---------------- coral-rib balustrades around both islands, gaps where the bridge lands */
   const bridgeEndA = bridge.at(0.0), bridgeEndB = bridge.at(1.0);
-  edgeBalustrade(bag, new THREE.Vector3(0, 0, 0), MAIN_R, angleOf(bridgeEndA, new THREE.Vector3()), 0.14, R);
-  edgeBalustrade(bag, POD_C, POD_R, angleOf(bridgeEndB, POD_C), 0.42, R);
+  edgeBalustrade(bag, new THREE.Vector3(0, 0, 0), MAIN_R, [{ th: angleOf(bridgeEndA, new THREE.Vector3()), half: 0.14 }, ...gaps], R);
+  edgeBalustrade(bag, POD_C, POD_R, [{ th: angleOf(bridgeEndB, POD_C), half: 0.42 }], R);
 
   /* ---------------- glowing tendrils trailing under the island edges */
   const tendrilCol = new THREE.Color(1.0, 0.62, 0.82);
@@ -182,14 +182,19 @@ function island(c, rFn, depth, M, R) {
   return g;
 }
 
-// coral-rib balustrade round an island edge, leaving a gap where the bridge lands
-function edgeBalustrade(bag, c, rFn, gapTh, gapHalf, R) {
-  const pts = [], N = 720;
+// coral-rib balustrade round an island edge, leaving gaps (where the bridge lands, where ramps leave)
+function edgeBalustrade(bag, c, rFn, gaps, R) {
+  const N = 1440, inGap = (th) => gaps.some((g) => Math.abs(Math.atan2(Math.sin(th - g.th), Math.cos(th - g.th))) < g.half);
+  const g0 = gaps[0].th + gaps[0].half + 1e-3; // start just after the first gap so runs don't wrap
+  let pts = [];
+  const flush = () => { if (pts.length > 8) balustrade(bag, stationsAlong(pts, 0.42, (p) => new THREE.Vector3(p.x - c.x, 0, p.z - c.z).normalize()), R, { postEvery: 6 }); pts = []; };
   for (let i = 0; i <= N; i++) {
-    const th = gapTh + gapHalf + (i / N) * (TAU - 2 * gapHalf), r = rFn(th) - 0.32;
+    const th = g0 + (i / N) * TAU;
+    if (inGap(th)) { flush(); continue; }
+    const r = rFn(th) - 0.32;
     pts.push(new THREE.Vector3(c.x + Math.sin(th) * r, 0, c.z + Math.cos(th) * r));
   }
-  balustrade(bag, stationsAlong(pts, 0.42, (p) => new THREE.Vector3(p.x - c.x, 0, p.z - c.z).normalize()), R, { postEvery: 6 });
+  flush();
 }
 
 function buildBridge(M, bag, R) {

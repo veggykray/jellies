@@ -69,7 +69,9 @@ export function seedPod(bag, pos, s, R, { rotY = 0, tilt = 0, glow = 'glowT' } =
 /* ------------------------------------------------------------------ tendril lamp (replaces lamp posts)
  * A segmented stalk with splayed roots that rises and curls over like a fern crook; from the tip
  * hangs a glowing bulb ringed by a little anemone of glowing tendrils. */
-export function tendrilLamp(bag, x, z, rotY, h, R, ground = 0) {
+/** detail < 1 (e.g. 0.5 for street lamps you mostly see from a distance) uses fewer segments and fronds */
+export function tendrilLamp(bag, x, z, rotY, h, R, ground = 0, detail = 1) {
+  const sg = (n, min = 3) => Math.max(min, Math.round(n * detail));
   const d = new THREE.Vector3(Math.sin(rotY), 0, Math.cos(rotY));
   const base = new THREE.Vector3(x, ground, z), pts = [];
   const side = new THREE.Vector3().crossVectors(UP, d);
@@ -79,33 +81,34 @@ export function tendrilLamp(bag, x, z, rotY, h, R, ground = 0) {
     const f = i / 14, phi = f * Math.PI * 1.32, r = rc * (1 - f * 0.28);
     pts.push(C.clone().addScaledVector(d, -Math.cos(phi) * r).addScaledVector(UP, Math.sin(phi) * r));
   }
-  bag.rib.push(tube(pts, 0.085, 72, 8, false, (t) => (1.25 - t * 0.6) * (1 + 0.16 * Math.pow(Math.abs(Math.sin(t * 44)), 8))));
+  bag.rib.push(tube(pts, 0.085, sg(72), sg(8, 5), false, (t) => (1.25 - t * 0.6) * (1 + 0.16 * Math.pow(Math.abs(Math.sin(t * 44)), 8))));
   // splayed roots
   for (let k = 0; k < 4; k++) {
     const a = rotY + (k / 4) * TAU + 0.4, o = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
-    bag.rib.push(tube([base.clone().add(new THREE.Vector3(0, 0.45, 0)), base.clone().addScaledVector(o, 0.2).add(new THREE.Vector3(0, 0.15, 0)), base.clone().addScaledVector(o, 0.42).add(new THREE.Vector3(0, -0.02, 0))], 0.06, 12, 6, false, (t) => 1.1 - t * 0.75));
+    bag.rib.push(tube([base.clone().add(new THREE.Vector3(0, 0.45, 0)), base.clone().addScaledVector(o, 0.2).add(new THREE.Vector3(0, 0.15, 0)), base.clone().addScaledVector(o, 0.42).add(new THREE.Vector3(0, -0.02, 0))], 0.06, sg(12), sg(6, 4), false, (t) => 1.1 - t * 0.75));
   }
   // bulb hanging from the crook tip, with an iridescent cap
   const tip = pts[pts.length - 1], bulbC = tip.clone().add(new THREE.Vector3(0, -0.24, 0));
   bag.rib.push(tube([tip, tip.clone().add(new THREE.Vector3(0, -0.08, 0))], 0.03, 4, 5));
-  const cap = new THREE.SphereGeometry(0.24, 20, 8, 0, TAU, 0, Math.PI * 0.42); cap.translate(bulbC.x, bulbC.y + 0.05, bulbC.z);
+  const cap = new THREE.SphereGeometry(0.24, sg(20, 10), sg(8, 5), 0, TAU, 0, Math.PI * 0.42); cap.translate(bulbC.x, bulbC.y + 0.05, bulbC.z);
   tint(cap, plateColor(R, 0.4)); bag.plate.push(cap);
-  const bulb = new THREE.SphereGeometry(0.2, 20, 14); bulb.scale(1, 1.3, 1); bulb.translate(bulbC.x, bulbC.y - 0.08, bulbC.z); bag.pod.push(bulb);
+  const bulb = new THREE.SphereGeometry(0.2, sg(20, 10), sg(14, 8)); bulb.scale(1, 1.3, 1); bulb.translate(bulbC.x, bulbC.y - 0.08, bulbC.z); bag.pod.push(bulb);
   // two smaller side tendrils curling off the stalk, each with its own little glowing bud
   for (const [f, sd, L] of [[0.45, 1, 0.75], [0.7, -1, 0.55]]) {
     const b0 = pts[Math.round(f * 8)], o = side.clone().multiplyScalar(sd);
     const sp = [b0, b0.clone().addScaledVector(o, L * 0.3).add(new THREE.Vector3(0, L * 0.35, 0)), b0.clone().addScaledVector(o, L * 0.62).add(new THREE.Vector3(0, L * 0.5, 0)), b0.clone().addScaledVector(o, L * 0.82).add(new THREE.Vector3(0, L * 0.38, 0)), b0.clone().addScaledVector(o, L * 0.88).add(new THREE.Vector3(0, L * 0.22, 0))];
-    bag.rib.push(tube(sp, 0.035, 24, 6, false, (t) => 1.1 - t * 0.6));
-    const e = sp[sp.length - 1], bud = new THREE.SphereGeometry(0.075, 12, 10); bud.scale(1, 1.3, 1); bud.translate(e.x, e.y - 0.08, e.z);
+    bag.rib.push(tube(sp, 0.035, sg(24), sg(6, 4), false, (t) => 1.1 - t * 0.6));
+    const e = sp[sp.length - 1], bud = new THREE.SphereGeometry(0.075, sg(12, 6), sg(10, 5)); bud.scale(1, 1.3, 1); bud.translate(e.x, e.y - 0.08, e.z);
     (sd > 0 ? bag.glowT : bag.glowP).push(bud);
   }
   // anemone fronds around the bulb's lower half
-  for (let k = 0; k < 11; k++) {
-    const a = (k / 11) * TAU + R() * 0.3, o = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), L = 0.3 + R() * 0.18;
+  const nf = Math.round(11 * Math.max(0.6, detail));
+  for (let k = 0; k < nf; k++) {
+    const a = (k / nf) * TAU + R() * 0.3, o = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), L = 0.3 + R() * 0.18;
     const p0 = bulbC.clone().addScaledVector(o, 0.14).add(new THREE.Vector3(0, -0.16, 0));
     const fp = [p0, p0.clone().addScaledVector(o, L * 0.5).add(new THREE.Vector3(0, -L * 0.4, 0)), p0.clone().addScaledVector(o, L * 0.8).add(new THREE.Vector3(0, -L * 0.6, 0)), p0.clone().addScaledVector(o, L * 0.95).add(new THREE.Vector3(0, -L * 0.45, 0))];
-    bag.rib.push(tube(fp, 0.016, 10, 4, false, (t) => 1.2 - t * 0.6));
-    const b = new THREE.SphereGeometry(0.034, 8, 6); const e = fp[3]; b.translate(e.x, e.y, e.z); (k % 2 ? bag.glowP : bag.glowT).push(b);
+    bag.rib.push(tube(fp, 0.016, sg(10), 4, false, (t) => 1.2 - t * 0.6));
+    const b = new THREE.SphereGeometry(0.034, sg(8, 5), sg(6, 4)); const e = fp[3]; b.translate(e.x, e.y, e.z); (k % 2 ? bag.glowP : bag.glowT).push(b);
   }
 }
 

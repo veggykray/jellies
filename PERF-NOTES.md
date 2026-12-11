@@ -72,12 +72,15 @@ Follow `src/buildings/chitinHouse.js` as the template.
 3. **Instance repeats.** Many copies of the same prop (pods, lamps, plants): `InstancedMesh`, or push
    them into a props "bag" (`src/props.js`) so they merge.
 4. **Give it a far version.** Wrap detail + simple versions in a `THREE.LOD` (see `buildLowDetail`).
-   Background buildings can be far-version only (like `src/district.js`).
-5. **Interiors only when near.** Build the interior into its own group and toggle `visible` by
-   distance (see `updateVisibility()` in `src/main.js`). Only one interior should be visible at a time.
+   Town buildings go through `src/district.js`, which batches every building into one `BatchedMesh`
+   per material with near / far levels (switching to near only within 22 m *and* down at floor level).
+5. **Interiors only when near.** Register the interior with the `InteriorManager` (`src/interiors.js`,
+   wired up in `src/jelly.js`): it shows only the nearest interior within range, builds it the first time
+   you approach, and keeps it cached. Only one interior is ever visible.
 6. **No new real lights.** Use glowing materials (`glowWarm`, `glowTeal`, `podSkin`…) plus a
    `GlowSprites` halo. Bloom does the rest. The scene keeps a fixed set of lights (sun, sky light,
-   chandelier, pod lamp).
+   chandelier, pod lamp); a district interior gives two light *anchors* and borrows the chandelier and
+   pod lamp while it is showing.
 7. **Shadows: big shapes only.** Tag shells and roofs with `caster()`; small props don't cast. Shadows are
    drawn once, so a static caster costs nothing per frame, but it does cost each time the map refreshes.
 8. **Check it.** Press **P** in the app, and run `node tools/perf.mjs` before and after adding a building.
@@ -93,3 +96,50 @@ Follow `src/buildings/chitinHouse.js` as the template.
 | Real lights | 0 | |
 
 Whole-scene target on Medium: under ~250 draw calls and ~1.5 M triangles in any view.
+
+
+## Round 4: the walkable district (12 buildings, 12 interiors, streets)
+
+### Before / after (Medium, Steve's laptop resolution 1536×760 @ 2.5×)
+
+The laptop kept switching between a fast and a throttled power state during this round (the same
+round 3 build measured 435 fps in the morning and 89 fps in the evening on the wide view), so the fair
+comparison is **round 3 and round 4 run back to back**, alternating, in the same state. Both builds ran
+side by side (round 3 from a temporary git worktree on port 5211).
+
+| view | round 3 fps | round 4 fps | round 3 calls / tris | round 4 calls / tris |
+|---|---|---|---|---|
+| wide | 89 | 87 | 113 / 606 k | 121 / 771 k |
+| front | 69 | 56 | 171 / 979 k | 187 / 1301 k |
+| interior | 67 | 68 | 144 / 862 k | 144 / 866 k |
+| bed | 69 | 70 | 131 / 834 k | 131 / 838 k |
+| town (new) | – | 65 | – | 109 / 850 k |
+| streets (new) | – | 69 | – | 94 / 902 k |
+| hall interior (new) | – | 69 | – | 99 / 712 k |
+| tower interior (new) | – | 84 | – | 98 / 731 k |
+
+(These are throttled-state numbers; in the fast state everything runs 3–4× faster.) Wide, interior and
+bed are unchanged. The **front** view costs about 3 ms more, because two district towers now rise behind
+the hero house and their iridescent roofs fill part of the screen. Every view stays inside the Medium
+budget (max 191 calls, 1.33 M triangles). Full Low/Medium/High pairs are in `shots/perf-r4-pairs.txt`.
+
+### Per-building numbers
+
+| | Draw calls | Triangles |
+|---|---|---|
+| Whole district (12 buildings, all levels) | **8** (one `BatchedMesh` per material) | – |
+| Each building, near level | – | 45–59 k (budget 60 k) |
+| Each building, far level | – | 13–16 k (budget 15 k; the halls are 1 k over) |
+| Each district interior | 17–32 | 76–111 k (budget 60 / 250 k) |
+| Real lights added | 0 | |
+
+### What made the difference
+
+| Problem found | Fix |
+|---|---|
+| Each district `BatchedMesh` re-culled, re-sorted and re-uploaded its draw list **every frame** (cost ~0.5–1 ms each, even the 3k-triangle doors) | `perObjectFrustumCulled = false; sortObjects = false`, so a batch only updates when a building switches level. |
+| From the platform, floor buildings 9 m below came within the near range and drew at full detail while the platform hid them | Near detail only within 22 m **and** when the camera is below the platform level. |
+| 34 street lamps at the platform's full lamp detail (~5.6 k triangles each) | Street lamps use `tendrilLamp(…, detail 0.5)`. |
+| Street clutter (lamps, kerb beads, pods) drawn in wide shots where it is sub-pixel | Hidden beyond 75 m from the jelly centre. |
+| Round 3 hid the district while you're inside the hero house; the refactor had dropped it | Restored in `src/jelly.js` (district and streets hidden inside the hero house). |
+| One shadow map now has to cover the whole town (±47 m instead of ±30 m) | Shadow map 2048 on Low/Medium and 4096 on High, so the sharpness is about the same; it is still drawn once, so this costs memory, not frame time (measured: no difference). |

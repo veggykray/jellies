@@ -14,6 +14,16 @@ const STALK = [[0, -156], [0.7, -154], [1.8, -140], [2.8, -112], [3.6, -82], [4.
 
 export const BELL_PROFILE = BELL;
 export const FLOOR_Y = -9.6;
+// height of the jellyfish floor (the top of the body) at distance d from the centre, for jelly scale 1
+const FLOOR_PTS = BODY.slice(BODY.findIndex(([r, y]) => r === 44 && y === -6.2)).reverse(); // centre -> rim
+export function floorAt(d) {
+  if (d <= FLOOR_PTS[0][0]) return FLOOR_PTS[0][1];
+  for (let i = 0; i < FLOOR_PTS.length - 1; i++) {
+    const [r0, y0] = FLOOR_PTS[i], [r1, y1] = FLOOR_PTS[i + 1];
+    if (d <= r1) return lerp(y0, y1, (d - r0) / (r1 - r0));
+  }
+  return FLOOR_PTS[FLOOR_PTS.length - 1][1];
+}
 
 const lathe = (pts, s, segs) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r * s + 1e-4, y * s)), segs);
 
@@ -303,15 +313,18 @@ function miniCity(s, R, o) {
   return g;
 }
 
-// the main jellyfish around the platform + distant ones drifting
-export function buildJellyfish({ distant = 4 } = {}) {
-  const main = makeJellyfish({
-    name: 'mainJelly', scale: 1, seed: 1, segs: 160, tentacles: 150, arms: 6, tentAlpha: 0.12,
+// the jellyfish that carries a town (used by buildJelly in src/jelly.js); theme = its colours
+export function makeTownJelly(theme, { name = 'mainJelly', seed = 1 } = {}) {
+  return makeJellyfish({
+    name, scale: 1, seed, segs: 160, tentacles: 150, arms: 6, tentAlpha: 0.12,
     net: true, glow: 0.45, vein: 4.5, veinRepeat: [16, 3], canals: 24, canalOpacity: 0.22, canalWidth: 0.22, rings: [0.22, 0.45, 0.68],
-    lappets: 64, rimThick: 1.25, beadSize: 0.5,
-    bellColor: new THREE.Color(1.0, 0.86, 0.92), bellEmissive: new THREE.Color(0.22, 0.12, 0.17), bellOpacity: 0.07, fres: 0.75,
-    bodyColor: new THREE.Color(0.4, 0.2, 0.3), bodyEmissive: new THREE.Color(0.6, 0.18, 0.34), tentColor: new THREE.Color(1.0, 0.6, 0.8),
+    lappets: 64, rimThick: 1.25, beadSize: 0.5, bellOpacity: 0.07, fres: 0.75,
+    ...theme,
   });
+}
+
+// far-away stand-in jellyfish drifting in the distance (tiny glowing cities, light tentacles)
+export function buildBackdropJellies({ distant = 4 } = {}) {
   const far = [
     { pos: [-230, 30, -330], scale: 1.35, bell: [0.35, 0.9, 0.92], em: [0.12, 0.45, 0.5], body: [0.45, 0.72, 0.7], tent: [0.6, 1.0, 0.95], yaw: 0.4 },
     { pos: [290, 20, -430], scale: 1.45, bell: [1.0, 0.55, 0.8], em: [0.5, 0.2, 0.35], body: [0.9, 0.6, 0.66], tent: [1.0, 0.7, 0.85], yaw: 1.3 },
@@ -329,11 +342,13 @@ export function buildJellyfish({ distant = 4 } = {}) {
     j.base = new THREE.Vector3(...d.pos); j.phase = i * 1.7;
     return j;
   });
-  const group = new THREE.Group(); group.name = 'jellyfish';
-  group.add(main.group, ...far.map((f) => f.group));
+  const group = new THREE.Group(); group.name = 'backdropJellies';
+  group.add(...far.map((f) => f.group));
   return {
-    group, main, far,
-    setTentacleFraction(f) { main.setTentacleFraction(f); far.forEach((j) => j.setTentacleFraction(f)); },
+    group, far,
+    setTentacleFraction(f) { far.forEach((j) => j.setTentacleFraction(f)); },
+    // hide the costly bits (tentacles, arms, mini cities) while you're indoors
+    setIndoors(inside) { for (const j of far) { j.tentacles.visible = j.arms.visible = !inside; if (j.city) j.city.visible = !inside; } },
     update(t) {
       jellyTime.value = t;
       for (const j of far) {

@@ -3,11 +3,10 @@ import * as THREE from 'three';
 import { createRenderer, Post } from './renderer.js';
 import { buildSky, makeEnvironment } from './sky.js';
 import { buildClouds } from './clouds.js';
-import { buildJellyfish } from './jellyfish.js';
-import { buildPlatform } from './platform.js';
-import { buildDistrict } from './district.js';
-import { buildChitinHouse } from './buildings/chitinHouse.js';
-import { buildChitinInterior } from './buildings/chitinInterior.js';
+import { buildBackdropJellies } from './jellyfish.js';
+import { buildJelly } from './jelly.js';
+import { JELLIES } from './jellies.js';
+import { NavWorld } from './nav.js';
 import { shared as chitinShared } from './materials/chitin.js';
 import { Controls, VIEWS } from './controls.js';
 import { LEVELS, initialQuality, applyQuality, AdaptiveResolution } from './quality.js';
@@ -33,7 +32,7 @@ async function start() {
   sun.position.copy(SUN_DIR).multiplyScalar(90).add(new THREE.Vector3(3, 0, -1));
   sun.target.position.set(3, 0, -1);
   sun.castShadow = !Q.has('noshadow');
-  Object.assign(sun.shadow.camera, { near: 10, far: 200, left: -30, right: 30, top: 30, bottom: -30 });
+  Object.assign(sun.shadow.camera, { near: 10, far: 220, left: -47, right: 47, top: 47, bottom: -47 }); // the whole town
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(new THREE.Color(0.5, 0.52, 0.85), new THREE.Color(0.8, 0.5, 0.38), 0.32);
@@ -42,27 +41,24 @@ async function start() {
   const sky = buildSky(renderer); scene.add(sky.mesh);
   status('Rolling out the sea of clouds…'); await frame();
   const clouds = buildClouds({ renderer }); scene.add(clouds.group);
-  status('Growing the jellyfish…'); await frame();
-  const jellyfish = buildJellyfish({ distant: 5 }); scene.add(jellyfish.group);
-  status('Paving the street…'); await frame();
-  const platform = buildPlatform(); scene.add(platform.group);
-  const district = buildDistrict(); scene.add(district.group);
-  status('Growing the chitin shell…'); await frame();
-  const house = buildChitinHouse(); scene.add(house.group);
-  status('Furnishing the inside…'); await frame();
-  const interior = buildChitinInterior(house); scene.add(interior.group, interior.lightsGroup);
+  // far-away jellyfish (stand-ins) drifting in the distance
+  const backdrop = buildBackdropJellies({ distant: 5 }); scene.add(backdrop.group);
+  // the scene is a list of jellies (src/jellies.js); each is one buildJelly() unit
+  const jellies = [];
+  for (const cfg of JELLIES) { const j = await buildJelly(cfg, { status, frame }); scene.add(j.group); jellies.push(j); }
+  const J1 = jellies[0];
   // only the big shapes tagged caster() cast shadows; the shadow map is drawn once (see renderer.js)
   applyShadowPolicy(scene);
 
-  // walking: on the platform/bridge, not through shells, furniture or clutter
-  const nav = {
-    groundAt: (x, z) => Math.max(platform.groundAt(x, z), house.groundAt(x, z)),
-    canStand: (x, z) => platform.walkable(x, z) && !platform.blocked(x, z) && !house.blocked(x, z) && !interior.blocked(x, z),
-  };
+  // walking: every jelly adds its walkable surfaces (platform, bridge, ramp, floor, plinths, stairs,
+  // upper floors) and its blockers (walls with door gaps, furniture, lamps) to one world
+  const nav = new NavWorld();
+  for (const j of jellies) j.registerNav(nav);
 
   const post = new Post(renderer, scene, camera);
   const controls = new Controls(camera, renderer.domElement, nav);
   let quality = initialQuality(Q);
+  const jellyfish = { setTentacleFraction: (f) => { backdrop.setTentacleFraction(f); for (const j of jellies) j.setTentacleFraction(f); } };
   const qctx = { renderer, post, sun, jellyfish, clouds };
   const adaptive = new AdaptiveResolution(renderer, post);
   adaptive.enabled = !SHOT && !Q.has('fixedres');
@@ -130,33 +126,23 @@ async function start() {
     fAcc = 0; fN = 0; fWorst = 0;
   }
 
-  /* ---------------- what to draw: the interior only when you're near or inside the house; when you're
-     inside, skip the background district and the distant jellyfish's tentacles and towns */
-  const houseC = house.main.center;
-  let wasInside = null;
-  function updateVisibility() {
-    const c = camera.position, d = Math.hypot(c.x - houseC.x, c.z - houseC.z);
-    interior.group.visible = d < 26;
-    const inside = house.main.inside(c, 0.1) || house.pod.inside(c, 0.1);
-    if (inside === wasInside) return;
-    wasInside = inside;
-    district.group.visible = !inside;
-    for (const j of jellyfish.far) { j.tentacles.visible = j.arms.visible = !inside; if (j.city) j.city.visible = !inside; }
-  }
-
   /* ---------------- loop */
   const clock = new THREE.Clock();
   let t = Q.has('t') ? +Q.get('t') : 0;
-  const doorPos = new THREE.Vector3(house.main.center.x, 0, house.main.center.z + house.main.radiusAt(0, 1.2));
+  let wasInside = null;
   function tick(dt) {
     t += dt;
     controls.update(dt);
-    // the door swings open when you walk up to it (and stays open in orbit view, so you can see in)
-    const near = Math.hypot(camera.position.x - doorPos.x, camera.position.z - doorPos.z) < 3.6;
-    house.doorObj.target = controls.mode === 'walk' && !near ? 0 : 1;
-    if (house.doorObj.update(dt)) renderer.shadowMap.needsUpdate = true; // the door's shadow moves with it
-    updateVisibility();
-    sky.update(t, camera); clouds.update(t, camera); jellyfish.update(t); interior.update(t);
+    // each jelly: doors, near/far detail, which interior is showing
+    let inside = false;
+    for (const j of jellies) {
+      const r = j.update(t, dt, camera, controls.mode === 'walk');
+      if (r.shadowsDirty) renderer.shadowMap.needsUpdate = true; // a door moved or a building changed detail
+      inside ||= r.inside;
+    }
+    // indoors: skip the far jellyfish's tentacles and towns
+    if (inside !== wasInside) { wasInside = inside; backdrop.setIndoors(inside); }
+    sky.update(t, camera); clouds.update(t, camera); backdrop.update(t);
     chitinShared.time.value = t;
     renderer.info.reset();
     post.render(dt);
@@ -171,11 +157,15 @@ async function start() {
     ready: () => true,
     view: (k) => controls.setView(k, true),
     cam: (x, y, z, tx, ty, tz) => { controls.setMode('orbit'); camera.position.set(x, y, z); controls.orbit.target.set(tx, ty, tz); controls.orbit.update(); },
-    walk: (x, z, yaw, pitch = 0) => { controls.setMode('walk'); controls.pos.set(x, 0, z); controls.yaw = yaw; controls.pitch = pitch; controls.eyeY = nav.groundAt(x, z) + 1.62; },
+    walk: (x, z, yaw, pitch = 0, y = Infinity) => { controls.setMode('walk'); controls.pos.set(x, 0, z); controls.footY = nav.groundAt(x, z, y); controls.yaw = yaw; controls.pitch = pitch; controls.eyeY = controls.footY + 1.62; },
     quality: (k) => { setQuality(k); refresh(); },
     info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, programs: renderer.info.programs.length, textures: renderer.info.memory.textures, lights: countLights() }),
     gpu: () => gpuName,
-    nav, scene, camera, house, interior, platform, post, renderer,
+    // jelly-space helpers for tools: a building's spots, interior build stats
+    building: (id) => { const b = J1.district.buildings.find((x) => x.spec.id === id); return b && { center: b.center.toArray(), base: b.base, yaw: b.yaw, door: b.doorPoint.toArray(), foot: b.stepFoot.toArray(), H1: b.tower?.H1 ?? 0, type: b.spec.type }; },
+    interiorStats: () => J1.interiors.slots.filter((s) => s.interior).map((s) => ({ id: s.id, ms: Math.round(s.buildMs || 0), ...(s.interior.stats || {}) })),
+    activeInterior: () => J1.interiors.active?.id ?? null,
+    jellies, nav, scene, camera, house: J1.house, interior: J1.heroInterior, platform: J1.platform, post, renderer,
   };
 }
 

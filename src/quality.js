@@ -2,9 +2,9 @@
 // Pixel ratio matters most: on a 4K laptop screen at 250% scaling, "2x" means drawing ~5 million
 // pixels a frame. Low/Medium draw at 1x (the browser scales it up), High at 1.5x.
 export const LEVELS = {
-  low: { label: 'Low', pixelRatio: () => Math.min(devicePixelRatio, 1), shadow: 1024, post: 'off', tentacles: 0.3, puffs: 0.35 },
-  medium: { label: 'Medium', pixelRatio: () => Math.min(devicePixelRatio, 1), shadow: 1024, post: 'bloom', tentacles: 0.6, puffs: 0.6 },
-  high: { label: 'High', pixelRatio: () => Math.min(devicePixelRatio, 1.5), shadow: 2048, post: 'full', tentacles: 1, puffs: 1 },
+  low: { label: 'Low', pixelRatio: () => Math.min(devicePixelRatio, 1), shadow: 2048, post: 'off', tentacles: 0.3, puffs: 0.35 },
+  medium: { label: 'Medium', pixelRatio: () => Math.min(devicePixelRatio, 1), shadow: 2048, post: 'bloom', tentacles: 0.6, puffs: 0.6 },
+  high: { label: 'High', pixelRatio: () => Math.min(devicePixelRatio, 1.5), shadow: 4096, post: 'full', tentacles: 1, puffs: 1 },
 };
 
 export function initialQuality(params) {

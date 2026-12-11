@@ -10,6 +10,10 @@ export const VIEWS = {
   interior: { label: 'Interior', pos: [0.9, 2.2, 0.4], target: [-0.6, 1.7, -5.8] },
   bridge: { label: 'Bridge', pos: [24.5, 3.4, 15.5], target: [1, 3.5, -2] },
   sky: { label: 'Jellyfish', pos: [29.5, 2.4, 9.5], target: [300, 25, -470] },
+  town: { label: 'Town', pos: [-12, 4, 8], target: [-28, -7, -14] },
+  streets: { label: 'Streets', pos: [-8, -6, 13], target: [-23, -8, 25] },
+  ramp: { label: 'Ramp', pos: [-30, 3, 16], target: [-16, -5, 0] },
+  above: { label: 'Above', pos: [0, 30, 60], target: [0, -8, 0] },
   wide: { label: 'Wide', pos: [62, 20, 92], target: [2, -2, 0] },
   below: { label: 'Below', pos: [95, -95, 130], target: [0, -40, 0] },
 };
@@ -27,7 +31,7 @@ export class Controls {
     orbit.screenSpacePanning = true;
     this.tween = null;
     // walking state
-    this.pos = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.eyeY = EYE;
+    this.pos = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.eyeY = EYE; this.footY = 0;
     this.keys = new Set();
     this.dragging = false;
     this.onChange = () => {};
@@ -64,16 +68,16 @@ export class Controls {
   setMode(mode) {
     if (mode === this.mode) return;
     if (mode === 'walk') {
-      const c = this.camera.position;
-      if (Math.abs(c.y - this.nav.groundAt(c.x, c.z) - EYE) < 2.5 && this.nav.canStand(c.x, c.z)) {
-        this.pos.set(c.x, 0, c.z);
+      const c = this.camera.position, foot = c.y - EYE, g = this.nav.groundAt(c.x, c.z, foot + 1);
+      if (Math.abs(foot - g) < 2.5 && this.nav.canStand(c.x, c.z, g)) {
+        this.pos.set(c.x, 0, c.z); this.footY = g;
         const d = new THREE.Vector3(); this.camera.getWorldDirection(d);
         this.yaw = Math.atan2(-d.x, -d.z); this.pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
       } else {
-        this.pos.set(2.6, 0, 12.5);
+        this.pos.set(2.6, 0, 12.5); this.footY = this.nav.groundAt(2.6, 12.5);
         this.yaw = Math.atan2(-(0 - 2.6), -(-3 - 12.5)); this.pitch = 0.04;
       }
-      this.eyeY = this.nav.groundAt(this.pos.x, this.pos.z) + EYE;
+      this.eyeY = this.footY + EYE;
       this.orbit.enabled = false; this.tween = null;
       this.mode = 'walk';
     } else {
@@ -113,12 +117,15 @@ export class Controls {
       const steps = Math.ceil(Math.hypot(dx, dz) / 0.08);
       for (let i = 0; i < steps; i++) {
         const sx = dx / steps, sz = dz / steps;
-        if (n.canStand(p.x + sx, p.z + sz)) { p.x += sx; p.z += sz; }
-        else if (n.canStand(p.x + sx, p.z)) p.x += sx;
-        else if (n.canStand(p.x, p.z + sz)) p.z += sz;
+        const y = this.footY;
+        if (n.canStand(p.x + sx, p.z + sz, y)) { p.x += sx; p.z += sz; }
+        else if (n.canStand(p.x + sx, p.z, y)) p.x += sx;
+        else if (n.canStand(p.x, p.z + sz, y)) p.z += sz;
+        else continue;
+        this.footY = n.groundAt(p.x, p.z, y);
       }
     }
-    const target = this.nav.groundAt(this.pos.x, this.pos.z) + EYE;
+    const target = this.footY + EYE;
     this.eyeY += (target - this.eyeY) * (1 - Math.exp(-dt * 10));
     this.camera.position.set(this.pos.x, this.eyeY, this.pos.z);
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');

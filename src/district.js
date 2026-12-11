@@ -1,66 +1,114 @@
-// Background district: lower-detail chitin houses and towers standing on the jellyfish floor around
-// the platform, so the bell reads as a whole neighbourhood like the reference. They reuse the same
-// carapace kit and materials as the hero house (one mesh per material for all of them).
+// The district: every ordinary building in a jelly, packed into a handful of shared BatchedMeshes
+// (one per material). Each building has a near version (real doorway, windows, door) and a far
+// version; switching between them is just flipping which instances are visible, so the whole
+// district costs about eight draw calls no matter how many buildings are near.
+// Doors swing open when you walk up to them.
 import * as THREE from 'three';
 import { materials } from './materials/library.js';
-import { plateColor } from './materials/chitin.js';
-import { makeCarapace, buildPlates, carapacePlates, buildShell } from './buildings/carapace.js';
-import { FLOOR_Y } from './jellyfish.js';
-import { rng, merge, tube } from './util.js';
+import { buildDistrictBuilding } from './buildings/districtBuilding.js';
+import { clean, mergeGeometries } from './util.js';
 import { caster } from './optimize.js';
 
-const TAU = Math.PI * 2;
+const NEAR_IN = 22, NEAR_OUT = 25; // metres: near detail inside NEAR_IN, back to far beyond NEAR_OUT
+// ...and only once you're down among the buildings: from the platform (about 9 m up) they're far below
+// and mostly hidden by it, so the cheap level is plenty
+const LOW_IN = -2.5, LOW_OUT = -1.5; // camera height (jelly space) to switch near detail on / off
+const DOOR_OPEN_DIST = 5.5;
 
-const TYPES = {
-  dome: { profile: [[0, 8.2], [0.3, 7.85], [1.1, 7.2], [2.2, 6.3], [3.2, 5.1], [3.9, 3.7], [4.2, 2.4], [4.2, 1.0], [4.05, 0]], eave: 2.6,
-    rows: [{ n: 5, s0: 0, s1: 0.3, lift: 0.12 }, { n: 7, s0: 0.2, s1: 0.5, lift: 0.15 }, { n: 9, s0: 0.4, s1: 0.72, lift: 0.17 }, { n: 11, s0: 0.62, s1: 1.08, lift: 0.32 }] },
-  tower: { profile: [[0, 15], [0.3, 14.4], [1.1, 13.3], [1.9, 11.8], [2.3, 10], [2.4, 7], [2.6, 4], [3.0, 1.2], [3.1, 0]], eave: 8.5,
-    rows: [{ n: 4, s0: 0, s1: 0.3, lift: 0.1 }, { n: 6, s0: 0.2, s1: 0.55, lift: 0.12 }, { n: 7, s0: 0.45, s1: 0.8, lift: 0.14 }, { n: 8, s0: 0.7, s1: 1.08, lift: 0.25 }] },
-  hall: { profile: [[0, 6.6], [0.6, 6.4], [2.0, 5.9], [3.6, 5.0], [4.8, 3.8], [5.4, 2.6], [5.6, 1.2], [5.55, 0]], eave: 2.6,
-    rows: [{ n: 6, s0: 0, s1: 0.3, lift: 0.12 }, { n: 9, s0: 0.2, s1: 0.5, lift: 0.14 }, { n: 12, s0: 0.4, s1: 0.74, lift: 0.17 }, { n: 14, s0: 0.64, s1: 1.08, lift: 0.3 }] },
-};
+// merge a list into ONE indexed geometry (keeps memory down vs. non-indexed)
+function mergeIndexed(list, keepColor) {
+  const gs = list.map((g, i) => {
+    if (!g || !g.attributes) throw new Error('bad geometry #' + i + ' ' + (g && g.type));
+    clean(g, keepColor);
+    if (keepColor && !g.attributes.color) { const c = new Float32Array(g.attributes.position.count * 3).fill(1); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
+    if (!g.index) { const n = g.attributes.position.count, idx = new (n > 65535 ? Uint32Array : Uint16Array)(n); for (let i = 0; i < n; i++) idx[i] = i; g.setIndex(new THREE.BufferAttribute(idx, 1)); }
+    return g;
+  });
+  const m = mergeGeometries(gs, false);
+  for (const g of gs) g.dispose();
+  return m;
+}
 
-// [azimuth around the platform, distance, type, scale]
-const SPOTS = [
-  [-0.35, 27, 'tower', 1.0], [-0.9, 31, 'dome', 1.15], [-1.5, 29, 'hall', 1.0], [-2.1, 33, 'tower', 1.25],
-  [-2.6, 27, 'dome', 1.3], [3.0, 31, 'hall', 1.15], [2.45, 33, 'tower', 0.9], [2.0, 30, 'dome', 1.0],
-  [0.25, 34, 'dome', 0.9], [-1.2, 39, 'tower', 0.8], [2.8, 39, 'dome', 0.8], [-0.6, 38, 'hall', 0.75],
-];
-
-export function buildDistrict() {
+export function buildDistrict(specs) {
   const M = materials();
-  const R = rng(321);
-  const plateGeos = [], ribGeos = [], coreGeos = [], glowGeos = [];
-  for (const [th, d, type, s] of SPOTS) {
-    const T = TYPES[type];
-    const c = new THREE.Vector3(Math.sin(th) * d, FLOOR_Y + 0.1, Math.cos(th) * d);
-    const car = makeCarapace({
-      center: c, profile: T.profile.map(([r, y]) => [r * s, y * s]), yaw: th + Math.PI + (R() - 0.5) * 0.5,
-      lean: [(R() - 0.5) * 0.6 * s, (R() - 0.5) * 0.6 * s], asym: ((p) => (a) => 1 + 0.05 * Math.sin(a + p) + 0.03 * Math.cos(2 * a + p))(R() * 6),
-    });
-    const tE = car.tAtY(T.eave * s), bias = R();
-    const plates = carapacePlates(car, T.rows, tE, R, (r, i, a) => plateColor(R, bias + (a / TAU) * 0.5 + r * 0.1), { scale: s });
-    const P = buildPlates(car.S, plates, { nu: 5, nv: 6, ribRadius: 0.05 * s, ribSegs: 12, ribRadial: 3 });
-    plateGeos.push(P.plates); ribGeos.push(...P.ribs, ...P.spines);
-    coreGeos.push(buildShell(car, { nu: 40, nv: 22, t0: Math.max(0.002, tE * 0.6) }));
-    // crown horn
-    const top = car.S(0, 0, 0);
-    ribGeos.push(tube([top.clone().add(new THREE.Vector3(0, -0.2, 0)), top.clone().add(new THREE.Vector3(0.1, 0.6 * s, 0)), top.clone().add(new THREE.Vector3(0.25, 1.2 * s, -0.1))], 0.1 * s, 10, 5, false, (t) => Math.max(0.05, 1 - t)));
-    // glowing windows and a lit doorway facing the platform
-    const wallY = Math.min(T.eave * s - 0.8, 2.2 * s);
-    for (let k = 0; k < 4 + Math.floor(R() * 3); k++) {
-      const a = (R() - 0.5) * 3.2, y = (0.9 + R() * 0.4) * Math.min(wallY, 2.0 * s) + (type === 'tower' ? R() * 4 * s : 0);
-      const t = car.tAtY(Math.min(y, T.eave * s - 0.3)), p = car.S(a, t, 0.04), n = car.N(a, t);
-      const g = new THREE.CircleGeometry((0.28 + R() * 0.12) * s, 16); g.lookAt(n); g.translate(p.x, p.y, p.z); glowGeos.push(g);
-    }
-    const t0 = car.tAtY(0.9 * s), dp = car.S(0, t0, 0.05), dn = car.N(0, t0);
-    const shape = new THREE.Shape(); const w = 0.65 * s, h = 1.9 * s;
-    shape.moveTo(-w, -0.9 * s); shape.lineTo(-w, h - w - 0.9 * s); shape.absarc(0, h - w - 0.9 * s, w, Math.PI, 0, true); shape.lineTo(w, -0.9 * s);
-    const dg = new THREE.ShapeGeometry(shape, 8); dg.lookAt(dn); dg.translate(dp.x, dp.y, dp.z); glowGeos.push(dg);
-  }
+  const buildings = specs.map((sp) => buildDistrictBuilding(sp));
+  const MAT = { body: M.body, plate: M.plate, rib: M.rib, ribDark: M.ribDark, glass: M.glass, paving: M.paving, glowWarm: M.glowWarm, door: M.bodyFine };
+  const CASTS = new Set(['body', 'plate', 'rib', 'paving']);
+
+  // gather: entries[mat] = [{ b, level, geo }]
+  const entries = {};
+  const put = (mat, b, level, geo) => { (entries[mat] ||= []).push({ b, level, geo }); };
+  buildings.forEach((b, i) => {
+    for (const level of ['always', 'near', 'far']) for (const [mat, list] of Object.entries(b[level])) if (list.length) { try { put(mat, i, level, mergeIndexed(list, mat === 'plate')); } catch (e) { throw new Error(`${b.spec.id} ${level} ${mat}: ${e.message}`); } }
+    put('door', i, 'door', mergeIndexed([b.doorParts.leaf], false));
+    put('rib', i, 'door', mergeIndexed(b.doorParts.trim, false));
+    put('glowWarm', i, 'door', mergeIndexed([b.doorParts.port], false));
+  });
+
   const group = new THREE.Group(); group.name = 'district';
-  const mk = (geos, mat, color = false) => { const m = new THREE.Mesh(merge(geos, color), mat); m.receiveShadow = false; group.add(m); return m; };
-  // they shade the jellyfish floor; free per frame because the shadow map is only drawn once
-  caster(mk(plateGeos, M.plate, true)); mk(ribGeos, M.rib); caster(mk(coreGeos, M.body)); mk(glowGeos, M.glowWarm);
-  return { group };
+  const inst = buildings.map(() => ({ near: [], far: [], door: [] })); // [{ mesh, id }]
+  let tris = 0;
+  const I = new THREE.Matrix4();
+  for (const [mat, list] of Object.entries(entries)) {
+    const verts = list.reduce((a, e) => a + e.geo.attributes.position.count, 0);
+    const idx = list.reduce((a, e) => a + e.geo.index.count, 0);
+    const bm = new THREE.BatchedMesh(list.length, verts, idx, MAT[mat]);
+    bm.name = 'district:' + mat;
+    // no per-instance culling or sorting: then the batch only re-uploads its draw list when a building
+    // actually switches detail level, instead of every frame (a big saving on slower GPUs)
+    bm.perObjectFrustumCulled = false; bm.sortObjects = false;
+    bm.receiveShadow = true;
+    if (CASTS.has(mat)) caster(bm);
+    for (const e of list) {
+      const gid = bm.addGeometry(e.geo), id = bm.addInstance(gid);
+      bm.setMatrixAt(id, I);
+      if (e.level !== 'always') { inst[e.b][e.level].push({ mesh: bm, id }); bm.setVisibleAt(id, e.level === 'far'); }
+      if (e.level === 'near') tris += e.geo.index.count / 3;
+      e.geo.dispose();
+    }
+    group.add(bm);
+  }
+
+  // per building state
+  const state = buildings.map(() => ({ near: false, open: 0, target: 0 }));
+  const setNear = (i, on) => {
+    state[i].near = on;
+    for (const { mesh, id } of inst[i].near) mesh.setVisibleAt(id, on);
+    for (const { mesh, id } of inst[i].door) mesh.setVisibleAt(id, on);
+    for (const { mesh, id } of inst[i].far) mesh.setVisibleAt(id, !on);
+  };
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+  const placeDoor = (i) => {
+    const d = buildings[i].doorParts, o = state[i].open;
+    q.setFromAxisAngle(up, d.baseYaw + o * 1.75);
+    m4.compose(d.pos, q, one);
+    for (const { mesh, id } of inst[i].door) mesh.setMatrixAt(id, m4);
+  };
+  buildings.forEach((_, i) => { placeDoor(i); setNear(i, false); });
+
+  const _c = new THREE.Vector3();
+  return {
+    group, buildings, nearTriangles: tris,
+    /** camera position in jelly space */
+    /** returns true when a building switched detail level (so the shadow map should be redrawn) */
+    update(camLocal, dt) {
+      let changed = false;
+      buildings.forEach((b, i) => {
+        const S = state[i];
+        const d = _c.copy(b.center).sub(camLocal).length();
+        if (!S.near && d < NEAR_IN && camLocal.y < LOW_IN) { setNear(i, true); changed = true; }
+        else if (S.near && (d > NEAR_OUT || camLocal.y > LOW_OUT)) { setNear(i, false); changed = true; }
+        // doors open when you come close (from inside too)
+        S.target = Math.hypot(camLocal.x - b.doorPoint.x, camLocal.z - b.doorPoint.z) < DOOR_OPEN_DIST && Math.abs(camLocal.y - b.base) < 4 ? 1 : 0;
+        if (Math.abs(S.target - S.open) > 1e-3) {
+          S.open += (S.target - S.open) * (1 - Math.exp(-dt * 4));
+          if (Math.abs(S.target - S.open) < 1e-3) S.open = S.target;
+          b.doorState.open = S.open;
+          placeDoor(i);
+        }
+      });
+      return changed;
+    },
+    forceNear(i) { setNear(i, true); },
+  };
 }
