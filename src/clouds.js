@@ -5,34 +5,74 @@ import { GLSL_NOISE, GLSL_SKY, SUN_DIR, rng } from './util.js';
 
 export const CLOUD_Y = -235;
 
-export function buildClouds({ maxPuffs = 1100 } = {}) {
+// Periodic value noise (period P on x/y) so the baked cloud field tiles seamlessly.
+const GLSL_PNOISE = /* glsl */`
+float ph13(vec3 i, float P){ i.xy = mod(i.xy, P); return jh13(i); }
+float pnoise(vec3 p, float P){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(ph13(i, P), ph13(i + vec3(1,0,0), P), f.x), mix(ph13(i + vec3(0,1,0), P), ph13(i + vec3(1,1,0), P), f.x), f.y),
+             mix(mix(ph13(i + vec3(0,0,1), P), ph13(i + vec3(1,0,1), P), f.x), mix(ph13(i + vec3(0,1,1), P), ph13(i + vec3(1,1,1), P), f.x), f.y), f.z); }
+float pfbm(vec3 p, float P){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++){ s += a * pnoise(p, P); p = p * 2.0 + 17.0; P *= 2.0; a *= 0.5; } return s; }
+`;
+
+const FIELD_P = 8.0; // the field repeats every 8 noise units (~3.6 km), far beyond what the haze lets you see
+
+/**
+ * The cloud-top height field used to be computed per pixel every frame (three warped 5-octave noises
+ * for the height and its slope, ~45 noise lookups a pixel). It never really changes, so bake it once
+ * into a tileable texture: r = height, g/b = slope. The deck then needs a single texture read.
+ */
+function bakeCloudField(renderer, size = 1024) {
+  const rt = new THREE.WebGLRenderTarget(size, size, {
+    type: THREE.HalfFloatType, format: THREE.RGBAFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping,
+    minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: false,
+  });
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uP: { value: FIELD_P } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: /* glsl */`
+      uniform float uP; varying vec2 vUv;
+      ${GLSL_NOISE}
+      ${GLSL_PNOISE}
+      float cloudH(vec2 p){
+        vec2 w = vec2(pfbm(vec3(p * 0.5, 1.3), uP * 0.5), pfbm(vec3(p * 0.5 + 7.0, 2.1), uP * 0.5));
+        return pfbm(vec3(p + w * 0.9, 0.0), uP);
+      }
+      void main(){
+        vec2 p = vUv * uP; float e = 0.012;
+        float h = cloudH(p);
+        gl_FragColor = vec4(h, (cloudH(p + vec2(e, 0.0)) - h) / e, (cloudH(p + vec2(0.0, e)) - h) / e, 1.0);
+      }`,
+  });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), scene = new THREE.Scene(), cam = new THREE.Camera();
+  quad.frustumCulled = false; scene.add(quad);
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(prev);
+  mat.dispose(); quad.geometry.dispose();
+  return rt.texture;
+}
+
+export function buildClouds({ maxPuffs = 1100, renderer } = {}) {
   const group = new THREE.Group(); group.name = 'clouds';
   const uniforms = { uSun: { value: SUN_DIR }, uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uKeep: { value: 1 } };
 
   /* ---------- cloud-top deck */
+  const field = bakeCloudField(renderer);
   const deckMat = new THREE.ShaderMaterial({
-    name: 'cloudDeck', uniforms, fog: false,
+    name: 'cloudDeck', uniforms: { ...uniforms, uField: { value: field }, uP: { value: FIELD_P } }, fog: false,
     vertexShader: /* glsl */`
       varying vec3 vW;
       void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uSun; uniform float uTime; uniform vec3 uCam;
+      uniform vec3 uSun; uniform float uTime; uniform vec3 uCam; uniform sampler2D uField; uniform float uP;
       varying vec3 vW;
-      ${GLSL_NOISE}
       ${GLSL_SKY}
-      float cloudH(vec2 p){
-        vec2 w = vec2(jfbm(vec3(p * 0.5, 1.3)), jfbm(vec3(p * 0.5 + 7.7, 2.1)));
-        float h = jfbm(vec3(p + w * 0.9, uTime * 0.004));
-        return h;
-      }
       void main(){
         float dist = length(vW - uCam);
         vec2 p = vW.xz * 0.0022 + vec2(uTime * 0.0035, uTime * 0.0012);
-        float h = cloudH(p);
-        float e = 0.012;
-        float hx = cloudH(p + vec2(e, 0.0)), hz = cloudH(p + vec2(0.0, e));
+        vec3 f = texture2D(uField, p / uP).rgb;
+        float h = f.r;
         float k = 0.55 * (1.0 - smoothstep(800.0, 3500.0, dist));
-        vec3 n = normalize(vec3(-(hx - h) / e * k, 1.0, -(hz - h) / e * k));
+        vec3 n = normalize(vec3(-f.g * k, 1.0, -f.b * k));
         float cover = smoothstep(0.36, 0.58, h);
         float lit = dot(n, uSun);
         vec3 shade = vec3(0.36, 0.34, 0.60);

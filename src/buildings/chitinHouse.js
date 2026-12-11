@@ -7,6 +7,7 @@ import { makeCarapace, buildShell, buildPlates, carapacePlates, openingPath, gro
 import { materials, planarUV } from '../materials/library.js';
 import { plateColor } from '../materials/chitin.js';
 import { rng, merge, tube, gridGeometry, lerp, clamp, smoothstep } from '../util.js';
+import { caster, dynamic, bakeStatic, GlowSprites } from '../optimize.js';
 
 const TAU = Math.PI * 2;
 
@@ -17,6 +18,9 @@ const MAIN_PROFILE = [[0, 8.6], [0.3, 8.25], [1.1, 7.65], [2.2, 6.8], [3.25, 5.7
 const POD_PROFILE = [[0, 4.7], [0.25, 4.45], [0.9, 4.05], [1.6, 3.35], [2.15, 2.55], [2.45, 1.65], [2.5, 0.85], [2.42, 0.25], [2.38, 0]];
 const POD_TH = 1.85, POD_DIST = 4.9;
 const WALL = 0.22;
+
+// Level of detail: past this distance (metres from the house) the simple version is drawn instead
+export const HOUSE_LOD_DIST = 45;
 
 export function buildChitinHouse() {
   const M = materials();
@@ -54,10 +58,10 @@ export function buildChitinHouse() {
   const inMain = (p) => main.inside(p, 0.02);
 
   // core outer walls + inner walls (the inner faces are styled by the interior module)
-  const coreMain = buildShell(main, { openings: mainOpenings, nu: 320, nv: 150 });
-  const corePod = buildShell(pod, { openings: podWindows, skip: inMain, nu: 110, nv: 60 });
-  const core = new THREE.Mesh(merge([coreMain, corePod]), M.body);
-  core.castShadow = core.receiveShadow = true; core.name = 'coreShell';
+  const coreMain = buildShell(main, { openings: mainOpenings, nu: 240, nv: 110 });
+  const corePod = buildShell(pod, { openings: podWindows, skip: inMain, nu: 90, nv: 44 });
+  const core = caster(new THREE.Mesh(merge([coreMain, corePod]), M.body));
+  core.receiveShadow = true; core.name = 'coreShell';
   group.add(core);
 
   /* ---------------- roof plates */
@@ -82,15 +86,15 @@ export function buildChitinHouse() {
   const podPlates = carapacePlates(pod, podRows, podEave, R, (r, i, a) => plateColor(R, 0.35 + (a / TAU) * 0.6 + r * 0.1), {
     skip: (p) => main.inside(p, -0.05), scale: 0.6,
   });
-  const P1 = buildPlates(main.S, mainPlates, { nu: 12, nv: 16, ribRadius: 0.055 });
-  const P2 = buildPlates(pod.S, podPlates, { nu: 10, nv: 12, ribRadius: 0.036 });
+  const P1 = buildPlates(main.S, mainPlates, { nu: 12, nv: 16, ribRadius: 0.055, ribSegs: 36 });
+  const P2 = buildPlates(pod.S, podPlates, { nu: 10, nv: 12, ribRadius: 0.036, ribSegs: 28 });
 
   /* ---------------- porch hood: a flared arch vault over the door */
   const hood = buildHood(main, M, R);
   group.add(hood.group);
 
-  const plates = new THREE.Mesh(merge([P1.plates, P2.plates, hood.plates], true), M.plate);
-  plates.castShadow = plates.receiveShadow = true; plates.name = 'roofPlates';
+  const plates = caster(new THREE.Mesh(merge([P1.plates, P2.plates, hood.plates], true), M.plate));
+  plates.receiveShadow = true; plates.name = 'roofPlates';
   group.add(plates);
 
   /* ---------------- ribs, spines, frames, crown */
@@ -99,9 +103,9 @@ export function buildChitinHouse() {
   // opening frames: a fat rolled rim through the wall thickness + a thinner outer ring
   for (const op of mainOpenings) {
     const closed = op.type === 'round';
-    ribGeos.push(tube(openingPath(main, grownOpening(op, 0.07), -WALL / 2, 72), op === door || op === alcove ? 0.19 : 0.14, 96, 10, closed));
+    ribGeos.push(tube(openingPath(main, grownOpening(op, 0.07), -WALL / 2, 72), op === door || op === alcove ? 0.19 : 0.14, 72, 10, closed));
     if (op.type === 'round') {
-      ribGeos.push(tube(openingPath(main, grownOpening(op, 0.2), 0.04, 72), 0.055, 96, 8, true), tube(openingPath(main, grownOpening(op, 0.32), 0.02, 72), 0.035, 96, 6, true));
+      ribGeos.push(tube(openingPath(main, grownOpening(op, 0.2), 0.04, 72), 0.055, 64, 8, true), tube(openingPath(main, grownOpening(op, 0.32), 0.02, 72), 0.035, 64, 6, true));
       spineGeos.push(...windowSpokes(main, op));
     }
   }
@@ -119,9 +123,9 @@ export function buildChitinHouse() {
   const roots = [];
   for (const th of [-0.55, -1.5, -2.5, 2.3, 3.12, 0.5, -3.6 + TAU]) roots.push(buttress(main, th, R));
   for (const th of [POD_TH + 0.55, POD_TH - 0.55 + 0.1, POD_TH + 1.6]) roots.push(buttress(pod, th, R, 0.6));
-  const ribs = new THREE.Mesh(merge(ribGeos), M.rib); ribs.castShadow = true; ribs.receiveShadow = true; ribs.name = 'ribs';
-  const spines = new THREE.Mesh(merge(spineGeos), M.ribDark); spines.castShadow = true; spines.name = 'spines';
-  const rootMesh = new THREE.Mesh(merge(roots), M.bodyFine); rootMesh.castShadow = rootMesh.receiveShadow = true; rootMesh.name = 'roots';
+  const ribs = caster(new THREE.Mesh(merge(ribGeos), M.rib)); ribs.receiveShadow = true; ribs.name = 'ribs';
+  const spines = caster(new THREE.Mesh(merge(spineGeos), M.ribDark)); spines.name = 'spines';
+  const rootMesh = caster(new THREE.Mesh(merge(roots), M.bodyFine)); rootMesh.receiveShadow = true; rootMesh.name = 'roots';
   group.add(ribs, spines, rootMesh);
 
   /* ---------------- windows: amber glass discs */
@@ -143,16 +147,46 @@ export function buildChitinHouse() {
   const doorObj = buildDoor(main, door, M);
   group.add(doorObj.pivot);
 
-  /* ---------------- little touches: lantern under the hood, sconces, pots */
+  /* ---------------- little touches: lantern under the hood (a glow halo instead of a real light) */
   group.add(hood.lantern);
+  const glows = new GlowSprites(8);
+  glows.add(hood.lanternPos, new THREE.Color(1.0, 0.6, 0.3), 0.6, 0.75);
+  group.add(glows);
+
+  /* ---------------- far version + merge: one draw call per material for the static parts */
+  const low = buildLowDetail({ main, pod, mainPlates, podPlates, mainOpenings, podWindows, inMain, glassGeos, group, M });
+  const stats = bakeStatic(group, { name: 'house' });
+  const lod = new THREE.LOD(); lod.name = 'chitinHouseLOD';
+  lod.addLevel(group, 0); lod.addLevel(low, HOUSE_LOD_DIST);
 
   return {
-    group, main, pod, door, alcove, mainWindows, podWindows, tEave, podEave,
+    group: lod, detail: group, low, stats, main, pod, door, alcove, mainWindows, podWindows, tEave, podEave,
     mainPlates, podPlates, hood, plinth, doorObj, WALL,
     // walking: is (x, z) blocked by the house shell? (doors and arches let you through)
     blocked: (x, z) => houseBlocked(main, pod, hood, door, alcove, doorObj, x, z),
     groundAt: (x, z) => plinth.heightAt(x, z),
   };
+}
+
+/* ======================================================================= far version */
+
+// A cheap stand-in seen from far away (wide shots): the same shells, plates and frames at a fraction
+// of the triangles, no interior, no door hardware. Every future building should have one of these.
+function buildLowDetail({ main, pod, mainPlates, podPlates, mainOpenings, podWindows, inMain, glassGeos, group, M }) {
+  const g = new THREE.Group(); g.name = 'chitinHouseFar';
+  const core = new THREE.Mesh(merge([buildShell(main, { openings: mainOpenings, nu: 120, nv: 56 }), buildShell(pod, { openings: podWindows, skip: inMain, nu: 48, nv: 24 })]), M.body);
+  const noSpine = (list) => list.map((p) => ({ ...p, spine: 0 }));
+  const P1 = buildPlates(main.S, noSpine(mainPlates), { nu: 5, nv: 6, ribRadius: 0.06, ribSegs: 12, ribRadial: 3 });
+  const P2 = buildPlates(pod.S, noSpine(podPlates), { nu: 4, nv: 5, ribRadius: 0.04, ribSegs: 10, ribRadial: 3 });
+  const plates = new THREE.Mesh(merge([P1.plates, P2.plates], true), M.plate);
+  const frames = mainOpenings.map((op) => tube(openingPath(main, grownOpening(op, 0.07), -WALL / 2, 24), op.type === 'round' ? 0.14 : 0.19, 24, 5, op.type === 'round'));
+  const ribs = new THREE.Mesh(merge([...P1.ribs, ...P2.ribs, ...frames]), M.rib);
+  const glass = new THREE.Mesh(merge(glassGeos.map((x) => x.clone())), M.glass); glass.renderOrder = 2;
+  for (const m of [core, plates, ribs]) m.receiveShadow = true;
+  g.add(core, plates, ribs, glass);
+  // the plinth, porch hood and steps are cheap already: reuse copies of their geometry
+  group.traverse((o) => { if (o.isMesh && /plinth|hoodShell/.test((o.parent?.name || '') + o.name)) { const c = new THREE.Mesh(o.geometry.clone(), o.material); c.receiveShadow = true; g.add(c); } });
+  return g;
 }
 
 /* ======================================================================= helpers */
@@ -251,7 +285,7 @@ function buildHood(main, M, R) {
   };
   const outer = gridGeometry(90, 12, (u, v) => S(u, v, 0), { uvScale: [6, 1] });
   const inner = gridGeometry(90, 12, (u, v) => S(u, v, -TH), { flip: true, uvScale: [6, 1] });
-  const shell = new THREE.Mesh(merge([outer, inner]), M.body); shell.castShadow = shell.receiveShadow = true; shell.name = 'hoodShell';
+  const shell = caster(new THREE.Mesh(merge([outer, inner]), M.body)); shell.receiveShadow = true; shell.name = 'hoodShell';
   // plates in two rows over the arch part, attached at the back and overlapping toward the front
   const plates = [];
   const rows = [{ n: 6, d0: -0.05, d1: 0.7, lift: 0.1 }, { n: 7, d0: 0.42, d1: 1.12, lift: 0.18 }];
@@ -261,7 +295,7 @@ function buildHood(main, M, R) {
       plates.push({ a: sA + (i + 0.5) * ds + (r ? 0 : ds * 0.0), da: ds * 1.3, b0: row.d0, b1: row.d1, lift: row.lift, curl: 0.04, base: 0.03 + (i % 2) * 0.01 + r * 0.01, color: plateColor(R, 0.15 + i * 0.07 + r * 0.2), spine: 0, ribScale: 0.8 });
     }
   });
-  const P = buildPlates(S, plates, { nu: 8, nv: 10, ribRadius: 0.045 });
+  const P = buildPlates(S, plates, { nu: 8, nv: 10, ribRadius: 0.045, ribSegs: 32 });
   // a fat rolled lip at the front and a second rib just behind it
   // layered moulding at the mouth: a fat rolled lip, a stepped inner ring and a thin outer bead
   const rings = [[1.02, -TH / 2, 0.17], [0.97, -TH - 0.1, 0.1], [0.9, -TH - 0.2, 0.065], [1.0, 0.07, 0.075], [0.06, -TH / 2, 0.13]];
@@ -276,10 +310,9 @@ function buildHood(main, M, R) {
   const cord = new THREE.Mesh(tube([apex, apex.clone().add(new THREE.Vector3(0, -0.35, 0))], 0.012, 4, 4), M2.metal);
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 20, 14), M2.podSkin); bulb.scale.set(1, 1.35, 1); bulb.position.copy(apex).add(new THREE.Vector3(0, -0.5, 0));
   const cap = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.1, 12), M2.rib); cap.position.copy(apex).add(new THREE.Vector3(0, -0.34, 0));
-  const light = new THREE.PointLight(new THREE.Color(1.0, 0.62, 0.3), 2.2, 6, 2); light.position.copy(bulb.position);
-  lantern.add(cord, bulb, cap, light);
+  lantern.add(cord, bulb, cap);
   const group = new THREE.Group(); group.add(shell);
-  return { group, plates: P.plates, ribs: P.ribs, lantern, S, a, hS, b, D, TH, z0, x0 };
+  return { group, plates: P.plates, ribs: P.ribs, lantern, lanternPos: bulb.position.clone(), S, a, hS, b, D, TH, z0, x0 };
 }
 
 /* ---------- plinth with rounded edge, curb and fan steps */
@@ -311,7 +344,7 @@ function buildPlinth(main, pod, M) {
   }, { flip: false, uvScale: [40, 1] });
   side.computeVertexNormals();
   const plinthMesh = new THREE.Mesh(top, M.paving); plinthMesh.receiveShadow = true;
-  const sideMesh = new THREE.Mesh(side, M.body); sideMesh.receiveShadow = sideMesh.castShadow = true;
+  const sideMesh = caster(new THREE.Mesh(side, M.body)); sideMesh.receiveShadow = true;
   g.add(plinthMesh, sideMesh);
   // fan steps at the front, stacked half-discs
   const frontR = outline[0][1], stepC = new THREE.Vector3(cx, 0, cz + frontR - 0.7);
@@ -324,7 +357,7 @@ function buildPlinth(main, pod, M) {
     planarUV(s, 2.6);
     steps.push(s);
   }
-  const stepMesh = new THREE.Mesh(merge(steps), M.paving); stepMesh.receiveShadow = stepMesh.castShadow = true;
+  const stepMesh = caster(new THREE.Mesh(merge(steps), M.paving)); stepMesh.receiveShadow = true;
   g.add(stepMesh);
   // curb rib around the plinth top edge (skip across the steps)
   const curb = [];
@@ -349,7 +382,7 @@ function buildPlinth(main, pod, M) {
 
 function curbMesh(pts, M) {
   const m = new THREE.Mesh(tube(pts.slice(), 0.09, Math.max(8, pts.length * 2), 8, false), M.rib);
-  m.castShadow = true; m.receiveShadow = true;
+  m.receiveShadow = true;
   return m;
 }
 
@@ -365,7 +398,7 @@ function buildDoor(main, op, M) {
   const g = new THREE.ExtrudeGeometry(shape, { depth: 0.07, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 2, curveSegments: 24 });
   g.translate(w, 0, -0.035); // hinge on the left edge
   // uv: scale for the veined texture
-  const leaf = new THREE.Mesh(g, M.bodyFine); leaf.castShadow = true; leaf.receiveShadow = true;
+  const leaf = caster(new THREE.Mesh(g, M.bodyFine)); leaf.receiveShadow = true;
   const extras = [];
   for (const x of [-0.45, 0, 0.45]) {
     const h = x === 0 ? top - 0.15 : sp + Math.sqrt(1 - (x / w) ** 2) * (top - sp) - 0.2;
@@ -373,9 +406,9 @@ function buildDoor(main, op, M) {
   }
   const ring = new THREE.TorusGeometry(0.22, 0.04, 8, 28); ring.translate(w, 1.65, 0.06); extras.push(ring);
   const knob = new THREE.SphereGeometry(0.06, 12, 8); knob.translate(2 * w - 0.14, 1.0, 0.09); extras.push(knob);
-  const trim = new THREE.Mesh(merge(extras), M.rib); trim.castShadow = true;
+  const trim = new THREE.Mesh(merge(extras), M.rib);
   const port = new THREE.Mesh(new THREE.CircleGeometry(0.21, 24), M.glass); port.position.set(w, 1.65, 0);
-  const pivot = new THREE.Group(); pivot.name = 'door';
+  const pivot = dynamic(new THREE.Group()); pivot.name = 'door';
   pivot.add(leaf, trim, port);
   // place: hinge at the left jamb (seen from outside), on the wall's mid-plane, facing the door direction
   const dir = main.N(op.th, t); dir.y = 0; dir.normalize();
@@ -385,9 +418,12 @@ function buildDoor(main, op, M) {
   const baseYaw = pivot.rotation.y;
   const obj = {
     pivot, open: 1, target: 1, w,
+    // returns true while the door is still moving (so the caller can refresh the shadow map)
     update(dt) {
+      const before = obj.open;
       obj.open += (obj.target - obj.open) * (1 - Math.exp(-dt * 4));
       pivot.rotation.y = baseYaw + obj.open * 1.75;
+      return Math.abs(obj.open - before) > 1e-4;
     },
   };
   obj.update(1);

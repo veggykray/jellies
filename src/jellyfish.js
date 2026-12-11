@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { rng, lerp, clamp, mergeGeometries as mergeG } from './util.js';
 import { membraneTexture, bellNetTexture } from './materials/textures.js';
+import { fakeFilm } from './materials/chitin.js';
 
 const TAU = Math.PI * 2;
 const BELL = [[44.5, -6.5], [47, 1], [47.5, 10], [45, 21], [39, 31], [30, 39], [18, 45], [7, 48], [0, 49]];
@@ -22,7 +23,7 @@ function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, repeat 
   const tex = (net ? bellNetTexture(512) : membraneTexture(512)).clone(); tex.repeat.set(...repeat); tex.needsUpdate = true;
   const m = new THREE.MeshPhysicalMaterial({
     name: 'membrane', color, roughness: 0.08, metalness: 0, transparent: true, opacity, depthWrite: false, side,
-    iridescence: 1, iridescenceIOR: 1.3, iridescenceThicknessRange: [180, 620], clearcoat: 1, clearcoatRoughness: 0.04,
+    iridescence: 1, iridescenceIOR: 1.3, iridescenceThicknessRange: [180, 620],
     emissive, emissiveMap: tex, emissiveIntensity: 1, envMapIntensity: 1.3,
   });
   m.onBeforeCompile = (sh) => {
@@ -127,10 +128,10 @@ function tentacleGeometry({ n, rMin, rMax, yAt, lenMin, lenMax, radius, segs = 4
 }
 
 // frilly ribbon oral arms twisting down from the centre of the underside
-function oralArmGeometry({ n, r0, y0, len, width, seed = 3 }) {
+function oralArmGeometry({ n, r0, y0, len, width, seed = 3, nv = 90 }) {
   const R = rng(seed);
   const pos = [], nor = [], at = [], as = [], al = [], idx = [];
-  const nu = 8, nv = 90;
+  const nu = 8;
   let base = 0;
   for (let k = 0; k < n; k++) {
     const a = (k / n) * TAU + R() * 0.3, sd = R(), L = len * (0.8 + R() * 0.4);
@@ -214,18 +215,17 @@ export function makeJellyfish(o) {
 
   // body: pearly mesoglea floor + underside, opaque
   const memb = membraneTexture(512).clone(); memb.repeat.set(24, 3); memb.needsUpdate = true;
-  const bodyMat = new THREE.MeshPhysicalMaterial({
-    name: 'mesoglea', color: o.bodyColor, roughness: 0.45, metalness: 0.05, sheen: 0.4, sheenColor: new THREE.Color(1, 0.7, 0.8), sheenRoughness: 0.5,
-    clearcoat: 0.4, clearcoatRoughness: 0.3, envMapIntensity: 0.5, iridescence: 0.6, iridescenceThicknessRange: [200, 600],
+  const bodyMat = fakeFilm(new THREE.MeshStandardMaterial({
+    name: 'mesoglea', color: o.bodyColor, roughness: 0.45, metalness: 0.05, envMapIntensity: 0.6,
     emissive: o.bodyEmissive, emissiveMap: memb, emissiveIntensity: 1,
-  });
+  }), 0.45, { scale: 1.3, sheen: new THREE.Color(0.26, 0.15, 0.2) });
   const body = new THREE.Mesh(lathe(BODY, s, segs), bodyMat); body.receiveShadow = true; body.name = 'body';
   group.add(body);
 
   // rim: a rolled glowing margin with a necklace of light beads
-  const rimMat = new THREE.MeshPhysicalMaterial({ color: o.bodyColor, roughness: 0.25, clearcoat: 1, sheen: 1, sheenColor: o.tentColor, emissive: o.bellEmissive.clone().multiplyScalar(0.8), iridescence: 1, iridescenceThicknessRange: [200, 700] });
+  const rimMat = fakeFilm(new THREE.MeshStandardMaterial({ name: 'jellyRim', color: o.bodyColor, roughness: 0.2, emissive: o.bellEmissive.clone().multiplyScalar(0.8) }), 0.9);
   const rimR = o.rimThick ?? 0.75;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(45.0 * s, rimR * s, 14, segs), rimMat); rim.rotation.x = Math.PI / 2; rim.position.y = -6.9 * s;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(45.0 * s, rimR * s, o.city ? 8 : 14, segs), rimMat); rim.rotation.x = Math.PI / 2; rim.position.y = -6.9 * s;
   group.add(rim);
   // the bell margin: a ring of scalloped translucent lappets hanging from the rim (like a real medusa)
   if (o.lappets) {
@@ -239,7 +239,7 @@ export function makeJellyfish(o) {
     group.add(lappets);
   }
   const beadN = Math.round(96 * Math.min(1, s + 0.3));
-  const beads = new THREE.InstancedMesh(new THREE.SphereGeometry((o.beadSize ?? 0.42) * s, 10, 8), new THREE.MeshBasicMaterial({ color: o.tentColor.clone().multiplyScalar(1.8) }), beadN);
+  const beads = new THREE.InstancedMesh(new THREE.SphereGeometry((o.beadSize ?? 0.42) * s, o.city ? 6 : 8, o.city ? 4 : 6), new THREE.MeshBasicMaterial({ color: o.tentColor.clone().multiplyScalar(1.8) }), beadN);
   const mtx = new THREE.Matrix4();
   for (let i = 0; i < beadN; i++) { const a = (i / beadN) * TAU; mtx.makeTranslation(Math.sin(a) * 45.4 * s, -7.7 * s, Math.cos(a) * 45.4 * s); beads.setMatrixAt(i, mtx); }
   group.add(beads);
@@ -252,11 +252,14 @@ export function makeJellyfish(o) {
   const core = new THREE.Mesh(coreG, coreMat);
   group.add(stalk, core);
   const ringMat = new THREE.MeshBasicMaterial({ color: o.tentColor.clone().multiplyScalar(2.0), transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false });
+  const ringGeos = [];
   for (let y = -46; y > -146; y -= 11) {
     const f = (y + 37.5) / (-156 + 37.5), rr = lerp(6.2, 0.9, Math.pow(f, 0.9)) + 0.4;
-    const t = new THREE.Mesh(new THREE.TorusGeometry(rr * s, 0.18 * s, 6, 40), ringMat); t.rotation.x = Math.PI / 2; t.position.y = y * s;
-    group.add(t);
+    const t = new THREE.TorusGeometry(rr * s, 0.18 * s, 6, 40); t.rotateX(Math.PI / 2); t.translate(0, y * s, 0);
+    ringGeos.push(t);
   }
+  const stalkRings = new THREE.Mesh(mergeG(ringGeos), ringMat); stalkRings.name = 'stalkRings';
+  group.add(stalkRings);
 
   // tentacles + oral arms
   const yUnder = (r) => {
@@ -265,10 +268,10 @@ export function makeJellyfish(o) {
     for (let i = 0; i < lower.length - 1; i++) if (r >= lower[i][0] && r <= lower[i + 1][0]) return lerp(lower[i][1], lower[i + 1][1], (r - lower[i][0]) / (lower[i + 1][0] - lower[i][0])) * s - 0.3 * s;
     return -8 * s;
   };
-  const tg = tentacleGeometry({ n: o.tentacles ?? 160, rMin: 26 * s, rMax: 44 * s, yAt: (r) => yUnder(r / s), lenMin: 70 * s, lenMax: 200 * s, radius: 0.22 * s, seed: (o.seed ?? 1) + 10, scale: s });
+  const tg = tentacleGeometry({ n: o.tentacles ?? 160, rMin: 26 * s, rMax: 44 * s, yAt: (r) => yUnder(r / s), lenMin: 70 * s, lenMax: 200 * s, radius: 0.22 * s, seed: (o.seed ?? 1) + 10, scale: s, segs: o.tentSegs ?? 48, radial: o.tentRadial ?? 4 });
   const tentacles = new THREE.Mesh(tg, tentacleMaterial(o.tentColor, { alpha: o.tentAlpha ?? 0.16, sway: 1 }));
   tentacles.renderOrder = 2; tentacles.frustumCulled = false; tentacles.name = 'tentacles';
-  const ag = oralArmGeometry({ n: o.arms ?? 5, r0: 9 * s, y0: -30 * s, len: 95 * s, width: 7 * s, seed: (o.seed ?? 1) + 20 });
+  const ag = oralArmGeometry({ n: o.arms ?? 5, r0: 9 * s, y0: -30 * s, len: 95 * s, width: 7 * s, seed: (o.seed ?? 1) + 20, nv: o.city ? 40 : 90 });
   const arms = new THREE.Mesh(ag, tentacleMaterial(o.tentColor.clone().lerp(o.bellColor, 0.4), { alpha: 0.16, sway: 0.6 }));
   arms.renderOrder = 2; arms.frustumCulled = false; arms.name = 'oralArms';
   group.add(tentacles, arms);
@@ -277,7 +280,7 @@ export function makeJellyfish(o) {
   if (o.city) group.add(miniCity(s, R, o));
 
   const api = {
-    group, bellIn, bellOut, body, tentacles, arms,
+    group, bellIn, bellOut, body, tentacles, arms, city: group.getObjectByName('miniCity'),
     setTentacleFraction(f) { const n = Math.max(8, Math.round(tg.userData.count * f)); tg.setDrawRange(0, n * tg.userData.indicesPer); },
   };
   return api;
@@ -288,9 +291,9 @@ function miniCity(s, R, o) {
   const domeMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.75, 0.6, 0.55), roughness: 0.35, metalness: 0.4, emissive: new THREE.Color(0.25, 0.12, 0.06) });
   const spireMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.85, 0.8, 0.9), roughness: 0.3, metalness: 0.5, emissive: o.bellEmissive.clone().multiplyScalar(0.3) });
   const nD = 46, nS = 18, nL = 120;
-  const domes = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 8, 0, TAU, 0, Math.PI / 2), domeMat, nD);
-  const spires = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 8).translate(0, 0.5, 0), spireMat, nS);
-  const lights = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.0, 1.6, 0.6) }), nL);
+  const domes = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 5, 0, TAU, 0, Math.PI / 2), domeMat, nD);
+  const spires = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 6).translate(0, 0.5, 0), spireMat, nS);
+  const lights = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.0, 1.6, 0.6) }), nL);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
   const place = (rMax) => { const a = R() * TAU, r = Math.sqrt(R()) * rMax; return p.set(Math.sin(a) * r, FLOOR_Y * s, Math.cos(a) * r); };
   for (let i = 0; i < nD; i++) { place(34 * s); const k = (1.5 + R() * 4) * s * (1 - p.length() / (40 * s) * 0.5); sc.set(k, k * (1.2 + R() * 0.8), k); m.compose(p, q, sc); domes.setMatrixAt(i, m); }
@@ -317,7 +320,7 @@ export function buildJellyfish({ distant = 4 } = {}) {
     { pos: [-520, -30, 330], scale: 1.1, bell: [0.6, 0.85, 1.0], em: [0.15, 0.3, 0.55], body: [0.55, 0.65, 0.85], tent: [0.7, 0.9, 1.0], yaw: 0.8 },
   ].slice(0, distant).map((d, i) => {
     const j = makeJellyfish({
-      name: 'farJelly' + i, scale: d.scale, seed: 30 + i * 7, segs: 72, tentacles: 90, arms: 4, city: true, breath: 0.012, canalOpacity: 0.35, canalWidth: 0.3, tentAlpha: 0.26,
+      name: 'farJelly' + i, scale: d.scale, seed: 30 + i * 7, segs: 72, tentacles: 90, tentSegs: 20, tentRadial: 3, arms: 4, city: true, breath: 0.012, canalOpacity: 0.35, canalWidth: 0.3, tentAlpha: 0.26,
       net: true, glow: 0.9, vein: 3, rings: [0.3, 0.6], lappets: 32, rimThick: 1.1,
       bellColor: new THREE.Color(...d.bell), bellEmissive: new THREE.Color(...d.em).multiplyScalar(1.8), bellOpacity: 0.2, fres: 0.85, veinRepeat: [10, 2],
       bodyColor: new THREE.Color(...d.body), bodyEmissive: new THREE.Color(...d.em).multiplyScalar(0.8), tentColor: new THREE.Color(...d.tent),
@@ -344,7 +347,7 @@ export function buildJellyfish({ distant = 4 } = {}) {
 
 // glowing tendrils hanging from any edge (e.g. under the street platform), same swaying shader as tentacles
 export function makeTendrils({ n, center, rMin, rMax, y0, lenMin, lenMax, radius = 0.06, color, alpha = 0.35, seed = 5 }) {
-  const g = tentacleGeometry({ n, rMin, rMax, yAt: () => y0, lenMin, lenMax, radius, segs: 32, radial: 4, seed, scale: 0.15 });
+  const g = tentacleGeometry({ n, rMin, rMax, yAt: () => y0, lenMin, lenMax, radius, segs: 24, radial: 3, seed, scale: 0.15 });
   const m = new THREE.Mesh(g, tentacleMaterial(color, { alpha, sway: 0.5 }));
   m.position.copy(center); m.frustumCulled = false; m.renderOrder = 2; m.name = 'tendrils';
   return m;

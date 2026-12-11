@@ -9,6 +9,7 @@ import { glowPlant } from './buildings/chitinInterior.js';
 import { FLOOR_Y, makeTendrils } from './jellyfish.js';
 import { newBag, bagMeshes, seedPod, tendrilLamp, balustrade, stationsAlong } from './props.js';
 import { rng, merge, tube, gridGeometry, lerp, clamp } from './util.js';
+import { caster, bakeStatic, GlowSprites } from './optimize.js';
 
 const TAU = Math.PI * 2;
 
@@ -37,12 +38,12 @@ export function buildPlatform() {
         const f = i / 8, r = r0 * (1 - f * 0.4) + Math.sin(f * 4 + k) * 0.6, aa = a + f * 0.8;
         pts.push(new THREE.Vector3(cx + Math.sin(aa) * r, y0 - (r0 / rMax) * 2 - f * L, cz + Math.cos(aa) * r));
       }
-      roots.push(tube(pts, rad * (0.7 + R() * 0.6), 32, 8, false, (t) => Math.max(0.05, 1 - t ** 0.8)));
+      roots.push(tube(pts, rad * (0.7 + R() * 0.6), 20, 8, false, (t) => Math.max(0.05, 1 - t ** 0.8)));
     }
   };
   dangle(0, 0, 14, 2, 9, -3.5, 5, 0.55);
   dangle(POD_C.x, POD_C.z, 6, 0.8, 2.5, -2.5, 3.5, 0.35);
-  const rootMesh = new THREE.Mesh(merge(roots), M.body); rootMesh.castShadow = true; rootMesh.receiveShadow = true; rootMesh.name = 'platformRoots';
+  const rootMesh = caster(new THREE.Mesh(merge(roots), M.body)); rootMesh.receiveShadow = true; rootMesh.name = 'platformRoots';
   group.add(rootMesh);
 
   /* ---------------- bridge */
@@ -57,7 +58,7 @@ export function buildPlatform() {
 
   /* ---------------- glowing tendrils trailing under the island edges */
   const tendrilCol = new THREE.Color(1.0, 0.62, 0.82);
-  group.add(makeTendrils({ n: 70, center: new THREE.Vector3(0, 0, 0), rMin: 11, rMax: 15.2, y0: -0.8, lenMin: 5, lenMax: 16, radius: 0.07, color: tendrilCol, alpha: 0.5, seed: 91 }));
+  group.add(makeTendrils({ n: 60, center: new THREE.Vector3(0, 0, 0), rMin: 11, rMax: 15.2, y0: -0.8, lenMin: 5, lenMax: 16, radius: 0.07, color: tendrilCol, alpha: 0.5, seed: 91 }));
   group.add(makeTendrils({ n: 22, center: POD_C.clone(), rMin: 2.5, rMax: 4.5, y0: -0.6, lenMin: 3, lenMax: 9, radius: 0.06, color: new THREE.Color(0.6, 1.0, 0.92), alpha: 0.5, seed: 92 }));
 
   /* ---------------- tendril lamps (curling stalks with anemone bulbs) */
@@ -94,7 +95,7 @@ export function buildPlatform() {
     coral(cx, cz, R, coralBranches, coralTips);
     blockers.push({ x: cx, z: cz, r: 0.9 });
   }
-  const coralMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0.75, 0.3, 0.45), roughness: 0.5, sheen: 1, sheenColor: new THREE.Color(1, 0.6, 0.8), emissive: new THREE.Color(0.18, 0.03, 0.08) });
+  const coralMat = new THREE.MeshStandardMaterial({ name: 'coral', color: new THREE.Color(0.8, 0.34, 0.5), roughness: 0.5, emissive: new THREE.Color(0.2, 0.04, 0.1) });
   const corm = new THREE.Mesh(merge(coralBranches), coralMat); corm.castShadow = true;
   const cort = new THREE.Mesh(merge(coralTips), M.glowPink);
   group.add(corm, cort);
@@ -107,7 +108,7 @@ export function buildPlatform() {
       const b = new THREE.SphereGeometry(0.05 + R() * 0.05, 10, 8); b.translate(px, h + 0.04, pz); bulbs.push(b);
     }
   }
-  const bsm = new THREE.Mesh(merge(bulbStalks), new THREE.MeshStandardMaterial({ color: 0x2a3b2c, roughness: 0.7 }));
+  const bsm = new THREE.Mesh(merge(bulbStalks), new THREE.MeshStandardMaterial({ name: 'bulbStalk', color: 0x2a3b2c, roughness: 0.7 }));
   const bbm = new THREE.Mesh(merge(bulbs), M.glowTeal);
   group.add(bsm, bbm);
   // a shell bench at the front-left looking out over the clouds
@@ -134,6 +135,9 @@ export function buildPlatform() {
   group.add(shelter.group);
   blockers.push(...shelter.blockers);
 
+  /* ---------------- merge static pieces: one draw call per material for the whole street */
+  const stats = bakeStatic(group, { name: 'platform' });
+
   /* ---------------- navigation */
   const walkable = (x, z) => {
     const th = Math.atan2(x, z), d = Math.hypot(x, z);
@@ -148,7 +152,7 @@ export function buildPlatform() {
     return 0;
   };
   const blocked = (x, z) => blockers.some((b) => (x - b.x) ** 2 + (z - b.z) ** 2 < b.r * b.r);
-  return { group, walkable, groundAt, blocked, bridge, shelter, podCenter: POD_C };
+  return { group, walkable, groundAt, blocked, bridge, shelter, podCenter: POD_C, stats };
 }
 
 function angleOf(p, c) { return Math.atan2(p.x - c.x, p.z - c.z); }
@@ -169,7 +173,7 @@ function island(c, rFn, depth, M, R) {
     r *= 1 + 0.05 * Math.sin(th * 7 + v * 6) * v + 0.035 * Math.sin(th * 13 - v * 9) * v;
     return new THREE.Vector3(c.x + Math.sin(th) * r, c.y + y, c.z + Math.cos(th) * r);
   }, { closeU: true, uvScale: [24, 4] });
-  const underMesh = new THREE.Mesh(under, M.body); underMesh.castShadow = true; underMesh.receiveShadow = true;
+  const underMesh = caster(new THREE.Mesh(under, M.body)); underMesh.receiveShadow = true; // shades the jellyfish floor
   // a polished rim rib right at the lip
   const rim = [];
   for (let i = 0; i < N; i++) { const th = (i / N) * TAU, r = rFn(th) - 0.02; rim.push(new THREE.Vector3(c.x + Math.sin(th) * r, c.y - 0.05, c.z + Math.cos(th) * r)); }
@@ -218,7 +222,7 @@ function buildBridge(M, bag, R) {
   const deck = gridGeometry(4, segs, (u, v) => { const { p, side } = frame(v); return p.clone().addScaledVector(side, (u - 0.5) * 2 * BRIDGE_HALF).add(new THREE.Vector3(0, 0.01, 0)); }, { flip: true });
   planarUV(deck, 2.6);
   const g = new THREE.Group(); g.name = 'bridge';
-  const beamMesh = new THREE.Mesh(beam, M.body); beamMesh.castShadow = beamMesh.receiveShadow = true;
+  const beamMesh = caster(new THREE.Mesh(beam, M.body)); beamMesh.receiveShadow = true;
   const deckMesh = new THREE.Mesh(deck, M.paving); deckMesh.receiveShadow = true;
   g.add(beamMesh, deckMesh);
   // ribs hooped around the belly + rolled edges + railings
@@ -271,7 +275,7 @@ function buildShelter(M, R) {
   const rows = [{ n: 5, s0: 0, s1: 0.36, lift: 0.08 }, { n: 7, s0: 0.25, s1: 0.66, lift: 0.1, spine: 0.14 }, { n: 9, s0: 0.55, s1: 1.04, lift: 0.18 }];
   const plates = carapacePlates(car, rows, 1, R, (r, i, a) => plateColor(R, 0.55 + (a / TAU) * 0.6), { scale: 0.6 });
   const P = buildPlates(car.S, plates, { nu: 10, nv: 12, ribRadius: 0.04 });
-  const roof = new THREE.Mesh(P.plates, M.plate); roof.castShadow = true; roof.receiveShadow = true;
+  const roof = caster(new THREE.Mesh(P.plates, M.plate)); roof.receiveShadow = true;
   const legs = [...P.ribs, ...P.spines];
   const blockers = [];
   for (let k = 0; k < 5; k++) {
@@ -285,9 +289,9 @@ function buildShelter(M, R) {
   ped.translate(c.x, 0, c.z); legs.push(ped);
   const legMesh = new THREE.Mesh(merge(legs), M.rib); legMesh.castShadow = true;
   const orb = new THREE.Mesh(new THREE.SphereGeometry(0.34, 24, 16), M.podSkin); orb.position.set(c.x, 1.32, c.z); orb.scale.y = 1.2;
-  const light = new THREE.PointLight(new THREE.Color(1.0, 0.6, 0.35), 4, 7, 2); light.position.set(c.x, 1.5, c.z);
-  // a ring of glow bulbs around the pedestal
-  g.add(roof, legMesh, orb, light);
+  // the seed lantern glows (halo) instead of being a real light
+  const glows = new GlowSprites(2); glows.add(new THREE.Vector3(c.x, 1.32, c.z), new THREE.Color(1.0, 0.6, 0.35), 1.1, 1.0);
+  g.add(roof, legMesh, orb, glows);
   blockers.push({ x: c.x, z: c.z, r: 0.75 });
-  return { group: g, blockers, light };
+  return { group: g, blockers };
 }

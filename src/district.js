@@ -7,6 +7,7 @@ import { plateColor } from './materials/chitin.js';
 import { makeCarapace, buildPlates, carapacePlates, buildShell } from './buildings/carapace.js';
 import { FLOOR_Y } from './jellyfish.js';
 import { rng, merge, tube } from './util.js';
+import { caster } from './optimize.js';
 
 const TAU = Math.PI * 2;
 
@@ -39,7 +40,7 @@ export function buildDistrict() {
     });
     const tE = car.tAtY(T.eave * s), bias = R();
     const plates = carapacePlates(car, T.rows, tE, R, (r, i, a) => plateColor(R, bias + (a / TAU) * 0.5 + r * 0.1), { scale: s });
-    const P = buildPlates(car.S, plates, { nu: 6, nv: 8, ribRadius: 0.05 * s, ribSegs: 20, ribRadial: 4 });
+    const P = buildPlates(car.S, plates, { nu: 5, nv: 6, ribRadius: 0.05 * s, ribSegs: 12, ribRadial: 3 });
     plateGeos.push(P.plates); ribGeos.push(...P.ribs, ...P.spines);
     coreGeos.push(buildShell(car, { nu: 40, nv: 22, t0: Math.max(0.002, tE * 0.6) }));
     // crown horn
@@ -58,7 +59,8 @@ export function buildDistrict() {
     const dg = new THREE.ShapeGeometry(shape, 8); dg.lookAt(dn); dg.translate(dp.x, dp.y, dp.z); glowGeos.push(dg);
   }
   const group = new THREE.Group(); group.name = 'district';
-  const mk = (geos, mat, color = false) => { const m = new THREE.Mesh(merge(geos, color), mat); m.castShadow = false; m.receiveShadow = false; group.add(m); return m; };
-  mk(plateGeos, M.plate, true); mk(ribGeos, M.rib); mk(coreGeos, M.body); mk(glowGeos, M.glowWarm);
+  const mk = (geos, mat, color = false) => { const m = new THREE.Mesh(merge(geos, color), mat); m.receiveShadow = false; group.add(m); return m; };
+  // they shade the jellyfish floor; free per frame because the shadow map is only drawn once
+  caster(mk(plateGeos, M.plate, true)); mk(ribGeos, M.rib); caster(mk(coreGeos, M.body)); mk(glowGeos, M.glowWarm);
   return { group };
 }

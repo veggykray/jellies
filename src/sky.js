@@ -35,13 +35,42 @@ function skyMaterial(withWisps = true) {
   });
 }
 
-export function buildSky() {
-  const mat = skyMaterial(true);
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(4000, 48, 24), mat);
+/**
+ * The sky dome. The gradient + cirrus wisps (two 5-octave noises a pixel) are rendered ONCE into a
+ * cube texture at load; the dome then just looks it up, and only the sharp sun disc is drawn live.
+ */
+export function buildSky(renderer) {
+  const cubeRT = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter });
+  {
+    const bake = skyMaterial(true); bake.uniforms.uDisc.value = 0; bake.depthTest = true;
+    const scene = new THREE.Scene(); scene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 64, 32), bake));
+    const cc = new THREE.CubeCamera(0.1, 100, cubeRT); cc.update(renderer, scene);
+    bake.dispose();
+  }
+  const mat = new THREE.ShaderMaterial({
+    name: 'sky', side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+    uniforms: { uSun: { value: SUN_DIR }, uCube: { value: cubeRT.texture } },
+    vertexShader: /* glsl */`
+      varying vec3 vD;
+      void main(){ vD = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 uSun; uniform samplerCube uCube;
+      varying vec3 vD;
+      void main(){
+        vec3 d = normalize(vD);
+        vec3 c = textureCube(uCube, d).rgb;
+        float sd = max(dot(d, uSun), 0.0);
+        c += vec3(4.0, 2.8, 1.7) * smoothstep(0.99955, 0.99975, sd) * 5.0;
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(4000, 32, 16), mat);
   mesh.frustumCulled = false; mesh.renderOrder = -10; mesh.name = 'sky';
   return {
     mesh,
-    update(t, camera) { mat.uniforms.uTime.value = t; mesh.position.copy(camera.position); },
+    update(t, camera) { mesh.position.copy(camera.position); },
   };
 }
 

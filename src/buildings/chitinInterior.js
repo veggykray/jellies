@@ -8,7 +8,8 @@ import { materials, planarUV } from '../materials/library.js';
 import { rugTexture, plateHalfWidth, pavingTextures, membraneTexture, shellWallTextures } from '../materials/textures.js';
 import { chitinBed, seatCushion, pillowGeometry, softBoxEquator, FABRICS } from './softFurnishings.js';
 import { newBag, bagMeshes, seedPod, shellPotGeometry } from '../props.js';
-import { plateColor } from '../materials/chitin.js';
+import { plateColor, fakeFilm } from '../materials/chitin.js';
+import { dynamic, bakeStatic, GlowSprites } from '../optimize.js';
 import { rng, merge, tube, gridGeometry, lerp, clamp, SUN_DIR, finishTexture } from '../util.js';
 
 const TAU = Math.PI * 2;
@@ -19,7 +20,12 @@ export function buildChitinInterior(house) {
   const { main, pod, WALL } = house;
   const floorY = main.center.y;
   const group = new THREE.Group(); group.name = 'chitinInterior';
+  // Only TWO real lights inside (the chandelier and the sleeping-pod lamp). Every other lamp is an
+  // emissive bulb + a glow halo. The lights live outside `group` so hiding the interior (when you're
+  // far away) doesn't change the light count, which would force every shader to recompile.
   const lights = [];
+  const lightsGroup = new THREE.Group(); lightsGroup.name = 'interiorLights';
+  const glows = new GlowSprites(48);
   const blockers = [];
   const anim = [];
 
@@ -28,21 +34,20 @@ export function buildChitinInterior(house) {
   const glowTex = plateGlowTexture(main, house.mainPlates, tSplit);
   const veins = (rx, ry) => { const t = membraneTexture(512).clone(); t.repeat.set(rx, ry); t.needsUpdate = true; return t; };
   // the ceiling is dark glossy shell; the plates glow through it where the sun hits them outside
-  const ceilMat = new THREE.MeshPhysicalMaterial({
+  const ceilMat = new THREE.MeshStandardMaterial({
     name: 'innerCeiling', color: new THREE.Color(0.2, 0.12, 0.08), emissiveMap: glowTex, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0.62,
-    bumpMap: veins(28, 6), bumpScale: 2.5, roughness: 0.3, metalness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.2, envMapIntensity: 0.25,
+    bumpMap: veins(28, 6), bumpScale: 2.5, roughness: 0.24, metalness: 0.3, envMapIntensity: 0.35,
   });
   // lower walls: rows of overlapping inner shell plates with growth lines, a glowing vein lace
   // (teal and amber) and thin-film shimmer on the lacquer
   const WT = shellWallTextures(1024, 512, { cols: 8, rows: 3 });
   const wallTex = (t, rx) => { const c = t.clone(); c.repeat.set(rx, 1); c.needsUpdate = true; return c; };
-  const wallMat = new THREE.MeshPhysicalMaterial({
-    name: 'innerWall', color: new THREE.Color(0.62, 0.44, 0.34), map: wallTex(WT.map, 3), normalMap: wallTex(WT.normal, 3), normalScale: new THREE.Vector2(1.4, 1.4),
-    emissive: new THREE.Color(1, 1, 1), emissiveMap: wallTex(WT.emissive, 3), emissiveIntensity: 1.0,
-    roughness: 0.3, metalness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.2, iridescence: 0.85, iridescenceIOR: 1.4, iridescenceThicknessRange: [250, 750],
-    envMapIntensity: 0.35,
-  });
-  const podWallMat = wallMat.clone(); podWallMat.map = wallTex(WT.map, 2); podWallMat.normalMap = wallTex(WT.normal, 2); podWallMat.emissiveMap = wallTex(WT.emissive, 2);
+  const wallParams = {
+    name: 'innerWall', color: new THREE.Color(0.62, 0.44, 0.34), normalScale: new THREE.Vector2(1.4, 1.4),
+    emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 1.0, roughness: 0.28, metalness: 0.3, envMapIntensity: 0.4,
+  };
+  const wallMat = fakeFilm(new THREE.MeshStandardMaterial({ ...wallParams, map: wallTex(WT.map, 3), normalMap: wallTex(WT.normal, 3), emissiveMap: wallTex(WT.emissive, 3) }), 0.7, { phase: 0.55 });
+  const podWallMat = fakeFilm(new THREE.MeshStandardMaterial({ ...wallParams, map: wallTex(WT.map, 2), normalMap: wallTex(WT.normal, 2), emissiveMap: wallTex(WT.emissive, 2) }), 0.7, { phase: 0.55 });
   const inMain = (p) => main.inside(p, 0.02);
   const mainOpenings = [house.door, house.alcove, ...house.mainWindows];
   // recessed glowing niches cut into the wall: [azimuth, half-width (m), sill height, top height]
@@ -53,13 +58,13 @@ export function buildChitinInterior(house) {
     if (Math.abs(sArc) > w || L.y < y0) return false;
     return L.y < spring || (L.y - spring) ** 2 + sArc ** 2 < w * w;
   });
-  const ceiling = new THREE.Mesh(buildShell(main, { t0: 0.002, t1: tSplit, off: -WALL, inner: true, nu: 180, nv: 70, uvScale: [1, 1] }), ceilMat);
-  const walls = new THREE.Mesh(buildShell(main, { t0: tSplit, t1: 1, off: -WALL, inner: true, openings: mainOpenings, skip: (c) => nicheTest.some((f) => f(c)), nu: 360, nv: 80, uvScale: [1, 1] }), wallMat);
+  const ceiling = new THREE.Mesh(buildShell(main, { t0: 0.002, t1: tSplit, off: -WALL, inner: true, nu: 128, nv: 48, uvScale: [1, 1] }), ceilMat);
+  const walls = new THREE.Mesh(buildShell(main, { t0: tSplit, t1: 1, off: -WALL, inner: true, openings: mainOpenings, skip: (c) => nicheTest.some((f) => f(c)), nu: 280, nv: 60, uvScale: [1, 1] }), wallMat);
   const podSplit = pod.tAtY(1.95);
   const podGlow = plateGlowTexture(pod, house.podPlates, podSplit);
   const podMat = ceilMat.clone(); podMat.emissiveMap = podGlow; podMat.bumpMap = veins(16, 4);
-  const podCeil = new THREE.Mesh(buildShell(pod, { t0: 0.002, t1: podSplit, off: -WALL, inner: true, skip: inMain, nu: 110, nv: 40, uvScale: [1, 1] }), podMat);
-  const podWall = new THREE.Mesh(buildShell(pod, { t0: podSplit, t1: 1, off: -WALL, inner: true, openings: house.podWindows, skip: inMain, nu: 110, nv: 30, uvScale: [1, 1] }), podWallMat);
+  const podCeil = new THREE.Mesh(buildShell(pod, { t0: 0.002, t1: podSplit, off: -WALL, inner: true, skip: inMain, nu: 80, nv: 30, uvScale: [1, 1] }), podMat);
+  const podWall = new THREE.Mesh(buildShell(pod, { t0: podSplit, t1: 1, off: -WALL, inner: true, openings: house.podWindows, skip: inMain, nu: 90, nv: 24, uvScale: [1, 1] }), podWallMat);
   for (const m of [ceiling, walls, podCeil, podWall]) { m.receiveShadow = true; m.castShadow = false; group.add(m); }
 
   /* ---------------- rafters following the plate rows and meridians */
@@ -69,7 +74,7 @@ export function buildChitinInterior(house) {
     const t = s0 * tEave + 0.01, pts = [];
     for (let i = 0; i <= 64; i++) pts.push(main.S((i / 64) * TAU, t, -WALL - 0.05));
     pts.pop();
-    rafters.push(tube(pts, 0.05 + s0 * 0.03, 128, 6, true));
+    rafters.push(tube(pts, 0.05 + s0 * 0.03, 96, 6, true));
   }
   const meridians = [0.4, 1.3, 2.4, -0.45, -1.45, -2.45, 3.2];
   for (const th of meridians) {
@@ -80,7 +85,7 @@ export function buildChitinInterior(house) {
       if (pod.inside(p, -0.1) && p.y - floorY < 3) continue;
       pts.push(p);
     }
-    rafters.push(tube(pts, 0.085, 120, 8, false, (t) => 0.75 + t * 0.6));
+    rafters.push(tube(pts, 0.085, 72, 8, false, (t) => 0.75 + t * 0.6));
   }
   // ceiling rose: a ringed boss where the rafters meet
   const crownIn = main.S(0, 0.004, -WALL - 0.1);
@@ -109,7 +114,7 @@ export function buildChitinInterior(house) {
       const yTop = k % 2 === 0 ? 4.6 : 2.62;
       // collect runs of the rib that are clear of openings; skip the pod side low down
       let run = [];
-      const flush = () => { if (run.length > 3) ribs.push(tube(run, 0.075, run.length * 3, 7, false, (t) => 0.75 + 0.35 * Math.sin(t * Math.PI) + 0.4 * Math.max(0, 1 - t * 6))); run = []; };
+      const flush = () => { if (run.length > 3) ribs.push(tube(run, 0.075, run.length * 2, 7, false, (t) => 0.75 + 0.35 * Math.sin(t * Math.PI) + 0.4 * Math.max(0, 1 - t * 6))); run = []; };
       for (let i = 0; i <= 56; i++) {
         const y = lerp(0.02, yTop, i / 56), t = main.tAtY(y), p = main.S(th, t, -WALL - 0.045 - (y > 2.6 ? 0.02 : 0));
         if (blockedAt(th, y, 0.12) || pod.inside(p, -0.25)) { flush(); continue; }
@@ -140,8 +145,8 @@ export function buildChitinInterior(house) {
       flush();
     }
     // the niches: a dished glowing pocket behind each cut, a rolled frame, a sill and a little treasure
-    const nicheMat = new THREE.MeshPhysicalMaterial({ name: 'nicheLining', color: new THREE.Color(0.35, 0.2, 0.15), roughness: 0.35, metalness: 0.2, clearcoat: 0.8, iridescence: 1, iridescenceThicknessRange: [300, 700],
-      emissive: new THREE.Color(1, 1, 1), emissiveMap: wallTex(WT.emissive, 2), emissiveIntensity: 2.2, side: THREE.DoubleSide });
+    const nicheMat = fakeFilm(new THREE.MeshStandardMaterial({ name: 'nicheLining', color: new THREE.Color(0.35, 0.2, 0.15), roughness: 0.25, metalness: 0.2,
+      emissive: new THREE.Color(1, 1, 1), emissiveMap: wallTex(WT.emissive, 2), emissiveIntensity: 2.2, side: THREE.DoubleSide }), 0.9);
     const pockets = [];
     NICHES.forEach(([th, w, y0, y1], k) => {
       const Rm = main.radiusAt(th, (y0 + y1) / 2), spring = y1 - w;
@@ -195,7 +200,7 @@ export function buildChitinInterior(house) {
   group.add(rug);
 
   /* ---------------- furniture */
-  const nacre = new THREE.MeshPhysicalMaterial({ name: 'nacre', color: new THREE.Color(0.55, 0.4, 0.32), roughness: 0.28, metalness: 0.25, clearcoat: 1, iridescence: 0.8, iridescenceIOR: 1.5, iridescenceThicknessRange: [250, 650], envMapIntensity: 0.5 });
+  const nacre = M.nacreLight;
 
   const at = (th, inset, y = 0) => { const r = main.radiusAt(th, 1.0) - WALL - inset; return new THREE.Vector3(C.x + Math.sin(th) * r, floorY + y, C.z + Math.cos(th) * r); };
   const facing = (th) => th + Math.PI; // rotation.y that faces the centre from a wall position
@@ -217,7 +222,10 @@ export function buildChitinInterior(house) {
   // workbench at the back-left
   {
     const th = -2.5, p = at(th, 0.55);
-    group.add(workbench(p, facing(th), M, nacre, R));
+    const wb = workbench(p, facing(th), M, nacre, R);
+    group.add(wb);
+    wb.updateMatrixWorld(true);
+    glows.add(new THREE.Vector3(0.6, 1.0, -0.2).applyMatrix4(wb.matrixWorld), new THREE.Color(1.0, 0.6, 0.3), 0.5, 0.9);
     blockers.push({ x: p.x, z: p.z, r: 0.75 });
   }
   // bioluminescent basin at the back-right
@@ -225,8 +233,8 @@ export function buildChitinInterior(house) {
     const th = 2.4, p = at(th, 0.95);
     const b = basin(p, M, nacre);
     group.add(b.group); anim.push(b.update);
-    const l = new THREE.PointLight(new THREE.Color(0.3, 1.0, 0.9), 3.0, 6, 2); l.position.copy(p).add(new THREE.Vector3(0, 1.3, 0));
-    group.add(l); lights.push(l);
+    const gi = glows.add(p.clone().add(new THREE.Vector3(0, 1.05, 0)), new THREE.Color(0.25, 1.0, 0.85), 1.1, 0.55);
+    anim.push((t) => glows.setStrength(gi, 0.5 + Math.sin(t * 1.7) * 0.08));
     blockers.push({ x: p.x, z: p.z, r: 0.6 });
   }
   // storage chest by the door
@@ -245,12 +253,14 @@ export function buildChitinInterior(house) {
     const bed = chitinBed({ seed: 9 });
     const pb = pc.clone().addScaledVector(dir, 0.3);
     bed.group.position.copy(pb); bed.group.rotation.y = Math.atan2(dir.x, dir.z);
-    group.add(bed.group); lights.push(...bed.lights); anim.push(bed.update);
+    group.add(bed.group); anim.push(bed.update);
     for (const f of [-0.7, 0, 0.7]) { const q = pb.clone().addScaledVector(dir, f); blockers.push({ x: q.x, z: q.z, r: 0.85 }); }
-    const l = new THREE.PointLight(new THREE.Color(1.0, 0.55, 0.3), 1.2, 4.5, 2); l.position.set(pc.x, floorY + 2.9, pc.z);
-    group.add(l); lights.push(l);
+    // real light #2: warm lamp over the sleeping nest (stands in for the bedside and hood lights too)
+    const l = new THREE.PointLight(new THREE.Color(1.0, 0.55, 0.35), 1.5, 4.8, 2); l.position.set(pc.x, floorY + 2.9, pc.z);
+    lightsGroup.add(l); lights.push(l);
     // a small hanging pod over the nest
     group.add(hangingPod(new THREE.Vector3(pc.x, floorY + 3.6, pc.z), 0.9, 0.12, M));
+    glows.add(new THREE.Vector3(pc.x, floorY + 3.6, pc.z), new THREE.Color(1.0, 0.6, 0.3), 0.45, 0.8);
   }
   // potted glow plant inside, by the front-left window
   { const p = at(-0.62, 0.45); group.add(glowPlant(p, R, M, 0.8)); blockers.push({ x: p.x, z: p.z, r: 0.35 }); }
@@ -272,19 +282,26 @@ export function buildChitinInterior(house) {
     cords.push(ring);
     ch.add(new THREE.Mesh(merge(cords), M.metal));
     group.add(ch);
-    const l = new THREE.PointLight(new THREE.Color(1.0, 0.58, 0.26), 11, 11, 2); l.position.set(C.x, floorY + 3.5, C.z);
-    group.add(l); lights.push(l);
-    anim.push((t) => { l.intensity = 11 * (1 + Math.sin(t * 1.3) * 0.04 + Math.sin(t * 3.7) * 0.02); });
+    // real light #1: the chandelier lights the main room
+    const l = new THREE.PointLight(new THREE.Color(1.0, 0.58, 0.26), 11.5, 11, 2); l.position.set(C.x, floorY + 3.5, C.z);
+    lightsGroup.add(l); lights.push(l);
+    for (const [x, y, z, r] of pods) glows.add(new THREE.Vector3(C.x + x, floorY + y, C.z + z), new THREE.Color(1.0, 0.6, 0.3), r * 3.2, 0.7);
+    anim.push((t) => { l.intensity = 11.5 * (1 + Math.sin(t * 1.3) * 0.04 + Math.sin(t * 3.7) * 0.02); });
   }
   // wall sconces: glowing pods in shell cups between windows
   for (const th of [-0.35, 0.35, 1.25, -1.45, 3.2, -2.45]) {
     if (th === -1.45) continue; // shelves there
     const p = at(th, 0.1, 2.05);
     group.add(sconce(p, th, M));
+    glows.add(p.clone().add(new THREE.Vector3(0, 0.08, 0)), new THREE.Color(1.0, 0.6, 0.3), 0.42, 0.75);
   }
 
+  /* ---------------- merge every static piece: ~one draw call per material for the whole interior */
+  group.add(glows);
+  const stats = bakeStatic(group, { name: 'interior' });
+
   return {
-    group, lights, blockers,
+    group, lights, lightsGroup, blockers, stats,
     blocked: (x, z) => blockers.some((b) => (x - b.x) ** 2 + (z - b.z) ** 2 < b.r * b.r),
     update: (t) => { for (const f of anim) f(t); },
   };
@@ -361,7 +378,7 @@ function shellTable(p, M, nacre) {
   }, { flip: false, closeU: true });
   const edge = new THREE.TorusGeometry(0.79, 0.035, 8, 64); edge.rotateX(Math.PI / 2); edge.translate(0, 0.7, 0);
   const under = new THREE.CylinderGeometry(0.78, 0.6, 0.06, 48); under.translate(0, 0.69, 0);
-  const lacquer = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0.28, 0.15, 0.07), roughness: 0.22, metalness: 0.6, clearcoat: 1, clearcoatRoughness: 0.08, iridescence: 0.8, iridescenceThicknessRange: [300, 700], envMapIntensity: 0.6 });
+  const lacquer = M.lacquerBronze;
   const topM = new THREE.Mesh(merge([top, under]), lacquer); topM.castShadow = topM.receiveShadow = true;
   const stem = [];
   for (let k = 0; k < 4; k++) {
@@ -483,7 +500,6 @@ function workbench(p, rotY, M, nacre, R) {
     const f = new THREE.Mesh(scallop(0.12 + R() * 0.06, 7, 0.9, 0.2), nacre); f.position.set(0.05 + R() * 0.5, 0.91, (R() - 0.5) * 0.4); f.rotation.set(-Math.PI / 2 + 0.1, 0, R() * TAU); g.add(f);
   }
   const pod = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), M.podSkin); pod.position.set(0.6, 1.0, -0.2); pod.scale.y = 1.3; g.add(pod);
-  const l = new THREE.PointLight(new THREE.Color(1, 0.6, 0.3), 0.8, 2.5, 2); l.position.set(0.6, 1.2, -0.1); g.add(l);
   g.position.copy(p); g.rotation.y = rotY;
   return g;
 }
@@ -496,7 +512,7 @@ function basin(p, M, nacre) {
   const liquid = new THREE.Mesh(new THREE.CircleGeometry(0.5, 40), liquidMat); liquid.rotation.x = -Math.PI / 2; liquid.position.y = 0.87;
   g.add(bowl, liquid);
   const motes = [];
-  for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), M.glowTeal); g.add(m); motes.push(m); }
+  for (let i = 0; i < 8; i++) { const m = dynamic(new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), M.glowTeal)); g.add(m); motes.push(m); }
   g.position.copy(p);
   return {
     group: g,
@@ -540,9 +556,10 @@ export function glowPlant(p, R, M, s = 1) {
     stalks.push(tube(pts, 0.018 * s, 24, 5, false, (t) => 1.2 - t * 0.7));
     const tip = new THREE.SphereGeometry(0.045 * s * (0.7 + R() * 0.6), 10, 8); const e = pts[pts.length - 1]; tip.translate(e.x, e.y, e.z); tips.push(tip);
   }
-  const plantMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.12, 0.3, 0.22), roughness: 0.6, emissive: new THREE.Color(0.02, 0.12, 0.1) });
+  const plantMat = M.plantStem || (M.plantStem = new THREE.MeshStandardMaterial({ name: 'plantStem', color: new THREE.Color(0.12, 0.3, 0.22), roughness: 0.6, emissive: new THREE.Color(0.02, 0.12, 0.1) }));
   const sm = new THREE.Mesh(merge(stalks), plantMat); sm.castShadow = true;
   const tm = new THREE.Mesh(merge(tips), R() < 0.5 ? M.glowTeal : M.glowPink);
+  sm.castShadow = false;
   g.add(sm, tm);
   g.position.copy(p);
   return g;

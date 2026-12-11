@@ -11,6 +11,10 @@ export function createRenderer(container, { shot = false } = {}) {
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // nothing that casts shadows moves (except the door, which asks for an update while it swings),
+  // so the shadow map is drawn once instead of every frame
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   container.appendChild(renderer.domElement);
   return renderer;
 }
@@ -26,18 +30,20 @@ export class Post {
       color: new THREE.Color(0.05, 0.03, 0.03), gammaCorrection: false, halfRes: false,
     });
     composer.addPass(this.ao);
-    this.bloom = new BloomEffect({ intensity: 0.75, luminanceThreshold: 0.82, luminanceSmoothing: 0.25, mipmapBlur: true, radius: 0.72 });
+    this.bloom = new BloomEffect({ intensity: 0.75, luminanceThreshold: 0.82, luminanceSmoothing: 0.25, mipmapBlur: true, radius: 0.72, resolutionScale: 0.5 });
     composer.addPass(new EffectPass(camera, this.bloom));
     this.tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
     composer.addPass(new EffectPass(camera, this.tone, new SMAAEffect()));
     this.enabled = true;
   }
   // 'off' = plain render with ACES on the renderer, 'bloom' = no AO, 'full' = everything
+  // (ambient occlusion always at half resolution: it is soft anyway and costs a quarter as much)
   setLevel(level) {
     this.enabled = level !== 'off';
     this.renderer.toneMapping = this.enabled ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
     this.ao.enabled = level === 'full';
-    this.ao.configuration.halfRes = level !== 'full';
+    this.ao.configuration.halfRes = true;
+    this.ao.configuration.aoSamples = 8; this.ao.configuration.denoiseSamples = 4;
   }
   setSize(w, h) { this.composer.setSize(w, h); this.ao.setSize?.(w, h); }
   render(dt) {

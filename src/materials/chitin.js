@@ -63,26 +63,52 @@ export function makePlateMaterial(texSize = 512) {
   return m;
 }
 
-// Dark bronze body with twisted root-like cords (walls, pillars, platform underside, bridge)
+// Cheap thin-film shimmer for non-hero surfaces: tints the reflections with an angle-dependent
+// rainbow (like oil on water) after lighting, instead of MeshPhysicalMaterial's per-light
+// iridescence + clearcoat maths. Works on MeshStandardMaterial. strength 0..1, scale = bands.
+export function fakeFilm(m, strength = 0.6, { scale = 1.6, phase = 0.9, sheen = null } = {}) {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    prev?.call(m, sh, r);
+    sh.uniforms.uFilm = { value: strength }; sh.uniforms.uFilmScale = { value: scale }; sh.uniforms.uFilmPhase = { value: phase };
+    sh.uniforms.uSheen = { value: sheen || new THREE.Color(0, 0, 0) };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uFilm; uniform float uFilmScale; uniform float uFilmPhase; uniform vec3 uSheen;')
+      .replace('#include <lights_fragment_end>', /* glsl */`#include <lights_fragment_end>
+        {
+          float fNdv = saturate(dot(normal, geometryViewDir));
+          vec3 film = 0.5 + 0.5 * cos(6.28318 * ((1.0 - fNdv) * uFilmScale + uFilmPhase + vec3(0.0, 0.33, 0.67)));
+          vec3 tintF = mix(vec3(1.0), film * 1.7 + 0.15, uFilm);
+          reflectedLight.directSpecular *= tintF;
+          reflectedLight.indirectSpecular *= tintF;
+          // optional soft velvety rim (stands in for MeshPhysicalMaterial's sheen)
+          totalEmissiveRadiance += uSheen * pow(1.0 - fNdv, 2.5);
+        }`);
+  };
+  const key = m.customProgramCacheKey?.() || '';
+  m.customProgramCacheKey = () => key + '|film';
+  return m;
+}
+
+// Dark bronze body with twisted root-like cords (walls, pillars, platform underside, bridge).
+// Standard material + fake film: the clearcoat/iridescence of the physical version cost a lot
+// over these big areas for a look that this reproduces closely.
 export function makeBodyMaterial({ texSize = 512, repeat = [3, 3], color = 0xffffff, iridescence = 0.55, emissive = 0x000000 } = {}) {
   const T = veinTextures(texSize);
   const map = T.map.clone(), normal = T.normal.clone();
   map.repeat.set(...repeat); normal.repeat.set(...repeat); map.needsUpdate = normal.needsUpdate = true;
-  return new THREE.MeshPhysicalMaterial({
+  return fakeFilm(new THREE.MeshStandardMaterial({
     name: 'chitinBody', map, normalMap: normal, normalScale: new THREE.Vector2(1.4, 1.4), color,
-    roughness: 0.4, metalness: 0.5, clearcoat: 0.7, clearcoatRoughness: 0.25, envMapIntensity: 0.7,
-    iridescence, iridescenceIOR: 1.4, iridescenceThicknessRange: [250, 700],
-    emissive,
-  });
+    roughness: 0.38, metalness: 0.5, envMapIntensity: 0.85, emissive,
+  }), iridescence * 0.75, { scale: 1.2 });
 }
 
 // Thick rolled rims and ribs: glossy bronze with strong rainbow film
 export function makeRibMaterial({ texSize = 512, color = new THREE.Color(0.30, 0.17, 0.07) } = {}) {
   const T = veinTextures(texSize);
   const normal = T.normal.clone(); normal.repeat.set(1, 6); normal.needsUpdate = true;
-  return new THREE.MeshPhysicalMaterial({
+  return fakeFilm(new THREE.MeshStandardMaterial({
     name: 'chitinRib', color, normalMap: normal, normalScale: new THREE.Vector2(0.6, 0.6),
-    roughness: 0.3, metalness: 0.8, clearcoat: 1, clearcoatRoughness: 0.15, envMapIntensity: 0.75,
-    iridescence: 0.6, iridescenceIOR: 1.6, iridescenceThicknessRange: [200, 800], iridescenceThicknessMap: filmTexture(),
-  });
+    roughness: 0.24, metalness: 0.8, envMapIntensity: 0.9,
+  }), 0.45, { scale: 1.1 });
 }

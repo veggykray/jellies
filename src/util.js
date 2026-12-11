@@ -197,8 +197,10 @@ export function merge(list, keepColor = false) {
   return mergeGeometries(gs, false);
 }
 
-// tube along a list of points
+// tube along a list of points. Thin tubes get fewer sides automatically (a 3 cm rod doesn't need
+// 8 sides), which keeps triangle counts sane across all the ribs, rails and tendrils.
 export function tube(points, radius, segs = 48, radial = 8, closed = false, taper = null) {
+  radial = Math.min(radial, Math.max(3, Math.round(3.5 + radius * 32)));
   const curve = new THREE.CatmullRomCurve3(points, closed, 'centripetal');
   const g = new THREE.TubeGeometry(curve, segs, radius, radial, closed);
   if (taper) {

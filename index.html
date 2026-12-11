@@ -27,6 +27,9 @@
     #hint { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); font-size: 12.5px; white-space: nowrap; }
     #crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgba(255, 245, 230, 0.75); display: none; }
     body.walking #crosshair { display: block; }
+    #gputip { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); display: none; font-size: 12.5px; max-width: 520px; }
+    #gputip button { margin-left: 6px; }
+    #stats { position: absolute; left: 16px; bottom: 16px; display: none; font: 12px/1.5 Consolas, monospace; pointer-events: none; }
     @media (max-width: 700px) { #hint { white-space: normal; width: 90%; text-align: center; } #side { width: 140px; } }
   </style>
 </head>
@@ -41,6 +44,8 @@
     </div>
     <div id="hint" class="panel"></div>
     <div id="crosshair"></div>
+    <div id="stats" class="panel"></div>
+    <div id="gputip" class="panel"></div>
   </div>
   <div id="loading"><div><h1>Chitin House</h1><p id="loading-text">Waking the jellyfish…</p></div></div>
   <script type="module" src="/src/main.js"></script>

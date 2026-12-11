@@ -21,7 +21,7 @@ export function bagMeshes(bag, name = 'props') {
   for (const [k, list] of Object.entries(bag)) {
     if (!list.length) continue;
     const m = new THREE.Mesh(merge(list, k === 'plate'), mat[k]); m.name = name + ':' + k;
-    m.castShadow = !k.startsWith('glow'); m.receiveShadow = true;
+    m.castShadow = false; m.receiveShadow = true; // small props never cast shadows
     g.add(m);
   }
   return g;
@@ -36,7 +36,7 @@ export function seedPod(bag, pos, s, R, { rotY = 0, tilt = 0, glow = 'glowT' } =
   const m = new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, rotY, tilt * 0.5)), new THREE.Vector3(s, s, s));
   const flutes = 9;
   const prof = [[0, 0], [0.2, 0.0], [0.32, 0.06], [0.41, 0.2], [0.44, 0.36], [0.42, 0.52], [0.37, 0.63], [0.345, 0.665]].map(([r, y]) => new THREE.Vector2(r, y));
-  const body = new THREE.LatheGeometry(prof, 72);
+  const body = new THREE.LatheGeometry(prof, 45);
   { const p = body.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(x, z), k = 1 + 0.05 * Math.cos(a * flutes) - 0.03 * Math.pow(Math.abs(Math.sin(a * flutes / 2)), 12); p.setX(i, x * k); p.setZ(i, z * k); } body.computeVertexNormals(); }
   bag.body.push(xf(body, m));
   // fluting ribs down the sides
@@ -79,7 +79,7 @@ export function tendrilLamp(bag, x, z, rotY, h, R, ground = 0) {
     const f = i / 14, phi = f * Math.PI * 1.32, r = rc * (1 - f * 0.28);
     pts.push(C.clone().addScaledVector(d, -Math.cos(phi) * r).addScaledVector(UP, Math.sin(phi) * r));
   }
-  bag.rib.push(tube(pts, 0.085, 90, 8, false, (t) => (1.25 - t * 0.6) * (1 + 0.16 * Math.pow(Math.abs(Math.sin(t * 44)), 8))));
+  bag.rib.push(tube(pts, 0.085, 72, 8, false, (t) => (1.25 - t * 0.6) * (1 + 0.16 * Math.pow(Math.abs(Math.sin(t * 44)), 8))));
   // splayed roots
   for (let k = 0; k < 4; k++) {
     const a = rotY + (k / 4) * TAU + 0.4, o = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
@@ -125,7 +125,7 @@ export function balustrade(bag, stations, R, { height = 1.0, postEvery = 6 } = {
   for (let i = 0; i < n; i++) {
     const { p, o } = stations[i], t = tan[i], col = plateColor(R, 0.1 + (i / n) * 1.5 % 0.8);
     const lean = 0.0 + (i % 2) * 0.012;
-    const plate = gridGeometry(6, 6, (u, v) => {
+    const plate = gridGeometry(4, 5, (u, v) => {
       const w = v < 0.4 ? 1 : Math.pow(Math.max(0, 1 - Math.pow((v - 0.4) / 0.6, 2.2)), 0.6);
       // upright scale: broad foot on the curb, rounded tip rising toward the rail, leaning out a touch
       return p.clone().addScaledVector(t, (u - 0.5) * 0.58 * w).add(new THREE.Vector3(0, 0.03 + v * (0.62 + (i % 2) * 0.08), 0))
@@ -136,13 +136,13 @@ export function balustrade(bag, stations, R, { height = 1.0, postEvery = 6 } = {
   // bowed ribs, like a ribcage, from the plates up to the rail
   for (let i = 0; i < n; i++) {
     const { p, o } = stations[i];
-    bag.rib.push(tube([p.clone().add(new THREE.Vector3(0, 0.5, 0)).addScaledVector(o, 0.05), p.clone().add(new THREE.Vector3(0, 0.5 + (railY(i) - 0.5) * 0.5, 0)).addScaledVector(o, 0.16), top[i]], 0.03, 10, 5, false, (t) => 1.35 - t * 0.55));
+    bag.rib.push(tube([p.clone().add(new THREE.Vector3(0, 0.5, 0)).addScaledVector(o, 0.05), p.clone().add(new THREE.Vector3(0, 0.5 + (railY(i) - 0.5) * 0.5, 0)).addScaledVector(o, 0.16), top[i]], 0.03, 6, 5, false, (t) => 1.35 - t * 0.55));
   }
   for (let i = 0; i < n; i += postEvery) {
     const { p, o } = stations[Math.min(i, n - 1)], pts = [];
     for (let k = 0; k <= 8; k++) { const f = k / 8; pts.push(p.clone().add(new THREE.Vector3(0, f * (height + 0.5), 0)).addScaledVector(o, Math.pow(f, 3) * 0.26 - Math.sin(f * Math.PI) * 0.04)); }
     const last = pts[pts.length - 1]; pts.push(last.clone().addScaledVector(o, 0.12).add(new THREE.Vector3(0, -0.06, 0)));
-    bag.rib.push(tube(pts, 0.085, 28, 8, false, (t) => Math.max(0.12, (1.25 - t) * (1 + 0.22 * Math.pow(Math.abs(Math.sin(t * 20)), 6)))));
+    bag.rib.push(tube(pts, 0.085, 20, 8, false, (t) => Math.max(0.12, (1.25 - t) * (1 + 0.22 * Math.pow(Math.abs(Math.sin(t * 20)), 6)))));
     const g = new THREE.SphereGeometry(0.06, 10, 8); const e = pts[pts.length - 1]; g.translate(e.x, e.y, e.z);
     (i / postEvery) % 2 ? bag.glowP.push(g) : bag.glowT.push(g);
     const boss = new THREE.SphereGeometry(0.17, 14, 8, 0, TAU, 0, Math.PI / 2); boss.scale(1, 0.8, 1); boss.translate(p.x, p.y + 0.02, p.z);
