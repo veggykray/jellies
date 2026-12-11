@@ -30,7 +30,9 @@ export class Post {
       color: new THREE.Color(0.05, 0.03, 0.03), gammaCorrection: false, halfRes: false,
     });
     composer.addPass(this.ao);
-    this.bloom = new BloomEffect({ intensity: 0.75, luminanceThreshold: 0.82, luminanceSmoothing: 0.25, mipmapBlur: true, radius: 0.72, resolutionScale: 0.5 });
+    // only genuinely bright things bloom (lamp cores just touch it, fire blooms properly; see GLOW in
+    // src/materials/library.js); a tighter radius keeps it a glow round the lamp, not a haze over the room
+    this.bloom = new BloomEffect({ intensity: 0.42, luminanceThreshold: 1.05, luminanceSmoothing: 0.3, mipmapBlur: true, radius: 0.55, resolutionScale: 0.5 });
     composer.addPass(new EffectPass(camera, this.bloom));
     this.tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
     composer.addPass(new EffectPass(camera, this.tone, new SMAAEffect()));

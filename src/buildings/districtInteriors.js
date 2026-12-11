@@ -9,6 +9,7 @@ import {
   counter, basket, loom, mobile, starLens, starCharts, greatLamp, perchTree, wallBench, spyglass, basin, scallop,
 } from './interiorKit.js';
 import { plateColor } from '../materials/chitin.js';
+import { dressRoom } from './roomDressing.js';
 import { tube, tint } from '../util.js';
 
 const PI = Math.PI;
@@ -20,6 +21,8 @@ export function buildDistrictInterior(b) {
   shellRoom(k, { wallTop: b.spec.type === 'tower' ? b.tower.H1 + 2.6 : b.spec.type === 'hall' ? 2.5 : 2.55 });
   const recipe = RECIPES[b.spec.fn] || RECIPES.single;
   recipe(k, b);
+  // the lived-in layer: clutter, wall decor and hanging things that suit the building's function
+  k.dressing = dressRoom(k);
   return k.finish();
 }
 
@@ -31,8 +34,8 @@ const seatsAround = (k, c, n, dist, a0 = 0, fab = 0) => {
 };
 const lightsDome = (k, b, second) => {
   const R = k.wallR(PI, 1);
-  k.lights.push({ pos: k.P(0, 0, Math.min(3.2, b.H * 0.42)), intensity: 2.0 * R * R * 0.45, distance: R * 2.3 });
-  k.lights.push({ pos: second, intensity: 1.6, distance: 4.8 });
+  k.lights.push({ pos: k.P(0, 0, Math.min(3.2, b.H * 0.42)), intensity: 2.0 * R * R * 0.32, distance: R * 2.3 });
+  k.lights.push({ pos: second, intensity: 1.3, distance: 4.8 });
 };
 
 const RECIPES = {
@@ -124,6 +127,7 @@ const RECIPES = {
       k.put(k.fab(i + 2), g, p, rot);
       const rod = new THREE.CylinderGeometry(0.018, 0.018, 0.56, 6); rod.rotateZ(Math.PI / 2); rod.translate(0, 0.66, 0);
       k.put('rib', rod, p, rot);
+      k.useWall(th - 0.25, th + 0.25, 1.2, 2.8);
       k.add('metal', tube([p.clone().add(V(0, 0.66, 0)), p.clone().add(V(0, 1.6, 0))], 0.006, 2, 3));
     }
     rug(k, k.P(0, 0.4), 1.6);
@@ -173,7 +177,7 @@ const RECIPES = {
     for (let i = 0; i < 4; i++) basket(k, k.P(-2.2 + i * 0.15, k.wallR(2.2) - 1.5 - i * 0.2), { s: 0.9, fill: 'nacre' });
     podCluster(k, k.P(0, 0, 3.0), { n: 5, spread: 0.8 });
     sconce(k, PI, 2.1);
-    k.lights.push({ pos: k.P(0, 0.4, 3.2), intensity: 12, distance: 11 }, { pos: k.P(PI, 1.2, 2.2), intensity: 2, distance: 5 });
+    k.lights.push({ pos: k.P(0, 0.4, 3.2), intensity: 8, distance: 11 }, { pos: k.P(PI, 1.2, 2.2), intensity: 1.8, distance: 5 });
   },
   kitchen(k, b) { // the hearth hall: a fire in the middle, a long table, pots and hanging food
     const R = k.R;
@@ -194,7 +198,7 @@ const RECIPES = {
     rug(k, k.P(PI, k.wallR(PI) - 1.8), 2.0);
     sconce(k, 2.75, 2.1); sconce(k, -2.75, 2.1);
     podCluster(k, k.P(PI, k.wallR(PI) - 1.8, 2.9), { n: 3, spread: 0.7 });
-    k.lights.push({ pos: k.P(0, 0.3, 1.6), intensity: 9, distance: 10 }, { pos: k.P(PI, k.wallR(PI) - 1.8, 2.3), intensity: 2.5, distance: 5.5 });
+    k.lights.push({ pos: k.P(0, 0.3, 1.6), intensity: 5.5, distance: 10 }, { pos: k.P(PI, k.wallR(PI) - 1.8, 2.3), intensity: 2, distance: 5.5 });
   },
   trading(k, b) { // a small shop: a curved counter, shelves of goods, baskets out front
     const R = k.R;
@@ -209,7 +213,7 @@ const RECIPES = {
     storage(k, k.wall(1.19, 0.55).p, { n: 2, s: 0.7 }); plant(k, k.wall(-1.19, 0.45).p, 0.8);
     rug(k, k.P(0, 0.6), 1.5);
     for (let i = 0; i < 3; i++) hangingPod(k, k.P(PI + (i - 1) * 0.6, rc, 2.6), { cord: 1.0, r: 0.12 });
-    k.lights.push({ pos: k.P(0, 0.4, 2.9), intensity: 7, distance: 9 }, { pos: k.P(PI, rc, 2.2), intensity: 2, distance: 5 });
+    k.lights.push({ pos: k.P(0, 0.4, 2.9), intensity: 5.5, distance: 9 }, { pos: k.P(PI, rc, 2.2), intensity: 1.8, distance: 5 });
   },
 
   /* ---------------------------------------------------------------- towers (two floors) */
@@ -228,7 +232,7 @@ const RECIPES = {
     starCharts(k, [lensTh + 1.2, lensTh - 1.1].filter((th) => !b.frac || b.frac(th) > 1 || b.frac(th) < T.holeF), 1.55, H1);
     pouf(k, k.P(lensTh + 0.4, T.rU - 2.0, H1), { fab: 2 }); pouf(k, k.P(0, 0.3, H1), { r: 0.3, fab: 3 });
     podCluster(k, k.P(0, 0, H1 + 3.0), { n: 3 });
-    k.lights.push({ pos: k.P(0, 0, 2.3), intensity: 3.5, distance: 6 }, { pos: k.P(0, 0, H1 + 2.4), intensity: 4, distance: 7 });
+    k.lights.push({ pos: k.P(0, 0, 2.3), intensity: 2.6, distance: 6 }, { pos: k.P(0, 0, H1 + 2.4), intensity: 4, distance: 7 });
     void win;
   },
   lampkeeper(k, b) { // racks of glow pods and a bench of lamp parts below; the great lamp up top
@@ -242,7 +246,7 @@ const RECIPES = {
     const a0 = [0.9, 1.7].filter(okTh);
     if (a0.length === 2) shelfArc(k, 0.85, 1.75, [0.7, 1.3], { level: H1, goods: 'pods', depth: 0.3 });
     hangingPod(k, k.P(2.4, T.rU - 0.6, H1 + 2.2), { cord: 1.0, r: 0.12 });
-    k.lights.push({ pos: k.P(0, 0, 2.3), intensity: 3, distance: 6 }, { pos: k.P(0, 0, H1 + 1.6), intensity: 6, distance: 7 });
+    k.lights.push({ pos: k.P(0, 0, 2.3), intensity: 2.2, distance: 6 }, { pos: k.P(0, 0, H1 + 2.9), intensity: 3, distance: 7 });
   },
   lookout(k, b) { // a watch post: benches round the top under the windows, a spyglass on a tripod
     const T = b.tower, H1 = T.H1;
@@ -256,7 +260,7 @@ const RECIPES = {
     spyglass(k, k.P(wt, T.rU - 0.75, H1), k.face(wt) + PI);
     pouf(k, k.P(0, 0.2, H1), { fab: 3 });
     podCluster(k, k.P(0, 0, H1 + 3.0), { n: 3 });
-    k.lights.push({ pos: k.P(0, 0, 2.3), intensity: 3, distance: 6 }, { pos: k.P(0, 0, H1 + 2.3), intensity: 4, distance: 7 });
+    k.lights.push({ pos: k.P(0, 0, 2.3), intensity: 2.2, distance: 6 }, { pos: k.P(0, 0, H1 + 2.3), intensity: 4, distance: 7 });
   },
   rookery(k, b) { // the skyray rookery: perch trees with nests and eggs, sacks of feed
     const R = k.R, T = b.tower, H1 = T.H1;
@@ -269,7 +273,7 @@ const RECIPES = {
     basket(k, k.P(2.3, T.rU - 0.6, H1), { s: 1.1, fill: 'podSkin' });
     for (let i = 0; i < 6; i++) { const p = k.P(R() * 6, 0.4 + R() * 0.8, H1); k.put('nacre', new THREE.SphereGeometry(0.05, 8, 6).scale(1, 1.3, 1).translate(0, 0.05, 0), p); }
     podCluster(k, k.P(0, 0, H1 + 3.4), { n: 3 });
-    k.lights.push({ pos: k.P(0, 0, 2.3), intensity: 3, distance: 6 }, { pos: k.P(0, 0, H1 + 2.4), intensity: 4, distance: 7 });
+    k.lights.push({ pos: k.P(0, 0, 2.3), intensity: 2.2, distance: 6 }, { pos: k.P(0, 0, H1 + 2.4), intensity: 4, distance: 7 });
   },
 };
 

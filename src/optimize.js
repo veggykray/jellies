@@ -4,6 +4,7 @@
 //  - casters: only meshes tagged as shadow casters cast shadows (big shapes, not small props)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { HALO } from './materials/library.js';
 
 /** mark an object (and everything under it) as moving, so bakeStatic leaves it alone */
 export const dynamic = (o) => { o.userData.dynamic = true; return o; };
@@ -98,6 +99,8 @@ const glowMat = () => new THREE.ShaderMaterial({
     void main(){
       vUv = position.xy * 2.0; vCol = aCol;
       vec4 mv = modelViewMatrix * vec4(aPos, 1.0);
+      // a halo fades away as you walk up to it, so a lamp never fills the screen with haze
+      vCol.a *= smoothstep(aSize * 0.8, aSize * 3.0, -mv.z);
       mv.xy += position.xy * aSize * 2.0;
       mv.z += aSize * 0.6; // pull toward the camera so the lamp's own bulb doesn't cut the halo
       gl_Position = projectionMatrix * mv;
@@ -106,7 +109,7 @@ const glowMat = () => new THREE.ShaderMaterial({
     varying vec2 vUv; varying vec4 vCol;
     void main(){
       float r = length(vUv);
-      float a = exp(-r * r * 5.0) * 0.85 + exp(-r * r * 40.0) * 0.6;
+      float a = exp(-r * r * 7.0) * 0.7 + exp(-r * r * 40.0) * 0.5;
       a *= 1.0 - smoothstep(0.8, 1.0, r);
       gl_FragColor = vec4(vCol.rgb * a * vCol.a, 1.0);
       #include <tonemapping_fragment>
@@ -131,11 +134,11 @@ export class GlowSprites extends THREE.Mesh {
     const g = this.geometry, i = g.instanceCount;
     if (i >= this.max) return -1;
     g.attributes.aPos.setXYZ(i, p.x, p.y, p.z);
-    g.attributes.aCol.setXYZW(i, color.r, color.g, color.b, strength);
-    g.attributes.aSize.setX(i, size);
+    g.attributes.aCol.setXYZW(i, color.r, color.g, color.b, strength * HALO.strength);
+    g.attributes.aSize.setX(i, size * HALO.size);
     for (const k of ['aPos', 'aCol', 'aSize']) g.attributes[k].needsUpdate = true;
     g.instanceCount = i + 1;
     return i;
   }
-  setStrength(i, s) { const a = this.geometry.attributes.aCol; a.setW(i, s); a.needsUpdate = true; }
+  setStrength(i, s) { const a = this.geometry.attributes.aCol; a.setW(i, s * HALO.strength); a.needsUpdate = true; }
 }

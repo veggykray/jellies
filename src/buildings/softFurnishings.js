@@ -2,7 +2,7 @@
 // tufting, and the sleeping pod (a sculpted chitin bed with a scale-plate hood, layered bedding and a
 // bioluminescent bedside lamp). Everything is procedural geometry in local space; callers position it.
 import * as THREE from 'three';
-import { materials } from '../materials/library.js';
+import { materials, GLOW } from '../materials/library.js';
 import { plateColor } from '../materials/chitin.js';
 import { fabricTextures, membraneTexture } from '../materials/textures.js';
 import { buildPlates } from './carapace.js';
@@ -174,7 +174,7 @@ export function chitinBed({ seed = 5 } = {}) {
   const HH = buildPlates(hoodS, hoodPlates, { nu: 8, nv: 8, ribRadius: 0.016, ribSegs: 24, ribRadial: 4 });
   const lining = gridGeometry(48, 20, (u, v) => hoodS(lerp(0.02, Math.PI - 0.02, u), v * 0.99, -0.07), { uvScale: [3, 2] });
   const veins = membraneTexture(512).clone(); veins.repeat.set(3, 2); veins.needsUpdate = true;
-  const liningMat = new THREE.MeshStandardMaterial({ name: 'hoodLining', color: new THREE.Color(0.55, 0.25, 0.3), roughness: 0.45, emissive: new THREE.Color(1.0, 0.42, 0.45), emissiveMap: veins, emissiveIntensity: 1.05, side: THREE.DoubleSide });
+  const liningMat = new THREE.MeshStandardMaterial({ name: 'hoodLining', color: new THREE.Color(0.55, 0.25, 0.3), roughness: 0.45, emissive: new THREE.Color(1.0, 0.42, 0.45), emissiveMap: veins, emissiveIntensity: GLOW.shell * 1.4, side: THREE.DoubleSide });
   // the hood's ribbed front edge, side hinges and a crest
   { const pts = []; for (let i = 0; i <= 48; i++) pts.push(hoodS((i / 48) * Math.PI, 1.0, 0.03)); ribs.push(tube(pts, 0.035, 64, 8, false, (t) => 0.8 + 0.4 * Math.sin(t * Math.PI))); }
   { const pts = []; for (let i = 0; i <= 30; i++) pts.push(hoodS(Math.PI / 2, i / 30, 0.07)); ribs.push(tube(pts, 0.03, 60, 6)); }
@@ -289,6 +289,6 @@ export function chitinBed({ seed = 5 } = {}) {
 
   return {
     group: g, lights: [],
-    update: (t) => { glows.setStrength(lampGlow, 1.0 * (1 + 0.06 * Math.sin(t * 1.1) + 0.03 * Math.sin(t * 2.9))); liningMat.emissiveIntensity = 1.0 + 0.12 * Math.sin(t * 0.8); },
+    update: (t) => { glows.setStrength(lampGlow, 1.0 * (1 + 0.06 * Math.sin(t * 1.1) + 0.03 * Math.sin(t * 2.9))); liningMat.emissiveIntensity = GLOW.shell * (1.35 + 0.15 * Math.sin(t * 0.8)); },
   };
 }

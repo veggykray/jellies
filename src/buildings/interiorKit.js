@@ -4,7 +4,7 @@
 // room is being furnished, then merges it into roughly one draw call per material.
 // Every piece takes a seeded random source, so no two rooms come out alike.
 import * as THREE from 'three';
-import { materials, planarUV } from '../materials/library.js';
+import { materials, planarUV, GLOW, glowCore } from '../materials/library.js';
 import { plateColor, fakeFilm, PLATE_HUES } from '../materials/chitin.js';
 import { shellWallTextures, membraneTexture, pavingTextures, rugTexture } from '../materials/textures.js';
 import { FABRICS, softBox, pillowGeometry } from './softFurnishings.js';
@@ -28,16 +28,23 @@ export function kitMaterials() {
   const veins = rep(membraneTexture(512), 20, 5);
   KM = {
     wall: fakeFilm(new THREE.MeshStandardMaterial({ name: 'kitWall', color: new THREE.Color(0.62, 0.44, 0.34), map: rep(WT.map, 3), normalMap: rep(WT.normal, 3), normalScale: new THREE.Vector2(1.4, 1.4),
-      emissive: new THREE.Color(1, 1, 1), emissiveMap: rep(WT.emissive, 3), emissiveIntensity: 1.15, roughness: 0.28, metalness: 0.3, envMapIntensity: 0.4 }), 0.7, { phase: 0.55 }),
-    ceiling: new THREE.MeshStandardMaterial({ name: 'kitCeiling', color: new THREE.Color(0.2, 0.12, 0.08), emissiveMap: ceilingGlowTexture(), emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0.75,
+      emissive: new THREE.Color(1, 1, 1), emissiveMap: rep(WT.emissive, 3), emissiveIntensity: GLOW.shell * 1.3, roughness: 0.28, metalness: 0.3, envMapIntensity: 0.4 }), 0.7, { phase: 0.55 }),
+    ceiling: new THREE.MeshStandardMaterial({ name: 'kitCeiling', color: new THREE.Color(0.2, 0.12, 0.08), emissiveMap: ceilingGlowTexture(), emissive: new THREE.Color(1, 1, 1), emissiveIntensity: GLOW.shell * 1.2,
       bumpMap: veins, bumpScale: 2.5, roughness: 0.24, metalness: 0.3, envMapIntensity: 0.35 }),
     floor: new THREE.MeshStandardMaterial({ name: 'kitFloor', map: pave.map, normalMap: pave.normal, roughness: 0.38, metalness: 0.05, color: new THREE.Color(1.0, 0.86, 0.72), envMapIntensity: 0.4 }),
     rug: new THREE.MeshStandardMaterial({ name: 'kitRug', map: rugTexture(512), roughness: 0.95, alphaTest: 0.5, side: THREE.DoubleSide }),
-    lining: new THREE.MeshStandardMaterial({ name: 'kitLining', color: new THREE.Color(0.55, 0.25, 0.3), roughness: 0.45, emissive: new THREE.Color(1.0, 0.42, 0.45), emissiveMap: rep(membraneTexture(512), 3, 2), emissiveIntensity: 1.05, side: THREE.DoubleSide }),
-    fire: new THREE.MeshStandardMaterial({ name: 'kitFire', color: 0x000000, emissive: new THREE.Color(1.0, 0.42, 0.12), emissiveIntensity: 5 }),
-    water: new THREE.MeshStandardMaterial({ name: 'kitWater', color: 0x000000, emissive: new THREE.Color(0.05, 0.7, 0.6), emissiveIntensity: 1.3, roughness: 0.05 }),
-    thread: new THREE.MeshStandardMaterial({ name: 'kitThread', color: 0x000000, emissive: new THREE.Color(0.4, 0.95, 0.85), emissiveIntensity: 2.2 }),
-    chart: new THREE.MeshStandardMaterial({ name: 'kitChart', color: new THREE.Color(0.06, 0.05, 0.12), roughness: 0.4, metalness: 0.3, emissive: new THREE.Color(1, 1, 1), emissiveMap: starChartTexture(), emissiveIntensity: 1.6 }),
+    lining: new THREE.MeshStandardMaterial({ name: 'kitLining', color: new THREE.Color(0.55, 0.25, 0.3), roughness: 0.45, emissive: new THREE.Color(1.0, 0.42, 0.45), emissiveMap: rep(membraneTexture(512), 3, 2), emissiveIntensity: GLOW.shell * 1.4, side: THREE.DoubleSide }),
+    // a bed of coals: dark crusts with glowing cracks between them (not a flat white pool)
+    fire: new THREE.MeshStandardMaterial({ name: 'kitFire', color: new THREE.Color(0.12, 0.03, 0.015), roughness: 0.9, emissive: new THREE.Color(1.0, 0.3, 0.06), emissiveMap: rep(membraneTexture(512), 2, 2), emissiveIntensity: GLOW.fire * 1.4 }),
+    // flame tongues: hot core, cooler red edges (so flames read as shapes, not white cones)
+    flame: glowCore(new THREE.MeshStandardMaterial({ name: 'kitFlame', color: 0x000000, emissive: new THREE.Color(1.0, 0.3, 0.05), emissiveIntensity: GLOW.fire * 0.85 }), { rim: 0.4, power: 2.0 }),
+    water: new THREE.MeshStandardMaterial({ name: 'kitWater', color: 0x000000, emissive: new THREE.Color(0.05, 0.7, 0.6), emissiveIntensity: GLOW.subtle * 1.4, roughness: 0.05 }),
+    thread: new THREE.MeshStandardMaterial({ name: 'kitThread', color: 0x000000, emissive: new THREE.Color(0.4, 0.95, 0.85), emissiveIntensity: GLOW.subtle }),
+    chart: new THREE.MeshStandardMaterial({ name: 'kitChart', color: new THREE.Color(0.06, 0.05, 0.12), roughness: 0.4, metalness: 0.3, emissive: new THREE.Color(1, 1, 1), emissiveMap: starChartTexture(), emissiveIntensity: GLOW.lamp }),
+    // lamp pods and the great lamp: a glowing skin with darker veins and growth bands, so up close you
+    // see a living egg-lamp with a surface, not a smooth white ball
+    egg: glowCore(new THREE.MeshStandardMaterial({ name: 'lampEgg', color: new THREE.Color(0.4, 0.26, 0.15), roughness: 0.35,
+      emissive: new THREE.Color(1.0, 0.52, 0.2), emissiveMap: eggVeinTexture(), emissiveIntensity: GLOW.lamp * 1.15 }), { rim: 0.25, power: 1.2 }),
     stem: new THREE.MeshStandardMaterial({ name: 'plantStem2', color: new THREE.Color(0.12, 0.3, 0.22), roughness: 0.6, emissive: new THREE.Color(0.02, 0.12, 0.1) }),
   };
   return KM;
@@ -73,6 +80,21 @@ function ceilingGlowTexture() {
   return t;
 }
 
+function eggVeinTexture() {
+  const memb = membraneTexture(512), src = memb.image.data, S = memb.image.width;
+  const out = new Uint8Array(src.length);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const k = (y * S + x) * 4, v = y / S, vein = src[k] / 255;
+    const band = 0.85 + 0.15 * Math.sin(v * 38 + Math.sin(x / S * TAU * 3) * 0.8); // growth rings
+    const pole = 0.55 + 0.45 * Math.sin(v * Math.PI); // dimmer toward the stalk and the tip
+    const e = Math.max(0, (1 - vein * 0.75) * band * pole);
+    out[k] = out[k + 1] = out[k + 2] = Math.round(e * 255); out[k + 3] = 255;
+  }
+  const t = new THREE.DataTexture(out, S, S, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 1); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true;
+  return t;
+}
+
 function starChartTexture() {
   const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S;
   const g = cv.getContext('2d'), R = rng(5);
@@ -96,6 +118,7 @@ export class RoomKit {
     this.group = new THREE.Group(); this.group.name = 'interior:' + b.spec.id;
     this.lists = {}; this.bag = newBag();
     this.blockers = []; this.glows = new GlowSprites(72); this.anim = []; this.lights = [];
+    this.wallUse = []; // stretches of wall already used by shelves, racks, charts: { th0, th1, y0, y1, level }
     const fabs = ['teal', 'plum', 'gold', 'emerald', 'violet'];
     for (let i = fabs.length - 1; i > 0; i--) { const j = Math.floor(this.R() * (i + 1)); [fabs[i], fabs[j]] = [fabs[j], fabs[i]]; }
     this.fabs = fabs; // this room's colour scheme
@@ -105,6 +128,8 @@ export class RoomKit {
   /** add a local-space geometry at a floor position with a yaw */
   put(k, g, p, rotY = 0, s = 1) { const m = new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), rotY), V(s, s, s)); g.applyMatrix4(m); return this.add(k, g); }
   block(p, r) { this.blockers.push({ x: p.x, z: p.z, r, y: p.y }); }
+  /** mark a stretch of wall as used (angles from the door, heights above the level's floor) */
+  useWall(th0, th1, y0, y1, level = 0) { if (th0 > th1) [th0, th1] = [th1, th0]; this.wallUse.push({ th0, th1, y0, y1, level }); }
   glow(p, color = new THREE.Color(1.0, 0.6, 0.3), size = 0.45, strength = 0.8) { return this.glows.add(p, color, size, strength); }
   fab(i) { return this.fabs[i % this.fabs.length]; }
 
@@ -356,6 +381,7 @@ export function longTable(k, p, rotY, { len = 3.2, benches = true } = {}) {
 /** shelves following the wall between two angles, stocked with curios (or goods) */
 export function shelfArc(k, th0, th1, heights, { level = 0, goods = 'curios', depth = 0.34 } = {}) {
   const b = k.b, R = k.R;
+  k.useWall(th0, th1, level + Math.min(...heights) - 0.15, level + Math.max(...heights) + 0.45, level);
   for (const h of heights) {
     const y = level + h;
     const rr = (th, d) => k.wallR(th, y) - 0.02 - d;
@@ -408,7 +434,7 @@ export function item(k, p, rot, goods = 'curios', R = k.R) {
 /** a pod lamp on a cord (glow halo, no real light) */
 export function hangingPod(k, p, { cord = 0.9, r = 0.13, color = new THREE.Color(1.0, 0.6, 0.3) } = {}) {
   k.add('metal', tube([p.clone().add(V(0, cord, 0)), p.clone().add(V(0, r * 1.2, 0))], 0.008, 2, 3));
-  k.add('podSkin', new THREE.SphereGeometry(r, 14, 10).scale(1, 1.35, 1).translate(p.x, p.y, p.z));
+  k.add('egg', new THREE.SphereGeometry(r, 14, 10).scale(1, 1.35, 1).translate(p.x, p.y, p.z));
   k.add('rib', new THREE.ConeGeometry(r * 0.75, r * 0.6, 10).translate(p.x, p.y + r * 1.25, p.z));
   k.glow(p, color, r * 3.5, 0.8);
 }
@@ -420,7 +446,7 @@ export function podCluster(k, c, { n = 4, drop = 1.5, spread = 0.45 } = {}) {
     const a = (i / n) * TAU + R(), q = c.clone().add(V(Math.sin(a) * spread, (R() - 0.5) * 0.4, Math.cos(a) * spread));
     k.add('metal', tube([top, top.clone().lerp(q, 0.5).add(V(0, 0.1, 0)), q.clone().add(V(0, 0.15, 0))], 0.008, 8, 3));
     const r = 0.1 + R() * 0.07;
-    k.add('podSkin', new THREE.SphereGeometry(r, 14, 10).scale(1, 1.35, 1).translate(q.x, q.y, q.z));
+    k.add('egg', new THREE.SphereGeometry(r, 14, 10).scale(1, 1.35, 1).translate(q.x, q.y, q.z));
     k.add('rib', new THREE.ConeGeometry(r * 0.75, r * 0.6, 10).translate(q.x, q.y + r * 1.2, q.z));
     k.glow(q, new THREE.Color(1.0, 0.6, 0.3), r * 3.4, 0.75);
   }
@@ -429,8 +455,9 @@ export function podCluster(k, c, { n = 4, drop = 1.5, spread = 0.45 } = {}) {
 /** a glowing pod in a shell cup on the wall */
 export function sconce(k, th, y, level = 0) {
   const p = k.P(th, k.wallR(th, level + y) - 0.12, level + y), rot = k.face(th);
+  k.useWall(th - 0.25, th + 0.25, level + y - 0.4, level + y + 0.4, level);
   k.put('rib', new THREE.SphereGeometry(0.15, 12, 6, 0, TAU, Math.PI * 0.45, Math.PI * 0.55), p, rot);
-  k.put('podSkin', new THREE.SphereGeometry(0.09, 12, 8).scale(1, 1.4, 1).translate(0, 0.06, 0), p, rot);
+  k.put('egg', new THREE.SphereGeometry(0.09, 12, 8).scale(1, 1.4, 1).translate(0, 0.06, 0), p, rot);
   k.glow(p.clone().add(V(0, 0.08, 0)), new THREE.Color(1.0, 0.6, 0.3), 0.4, 0.75);
 }
 
@@ -471,6 +498,7 @@ export function workbench(k, p, rotY, { len = 1.5 } = {}) {
 /** tools hanging from a rail on the wall */
 export function toolRack(k, th, y = 1.6, { width = 1.4, level = 0 } = {}) {
   const R = k.R, rW = k.wallR(th, level + y) - 0.1, half = width / 2 / rW;
+  k.useWall(th - half, th + half, level + y - 0.7, level + y + 0.2, level);
   const rail = []; for (let i = 0; i <= 8; i++) rail.push(k.P(th - half + (i / 8) * 2 * half, rW, level + y));
   k.add('rib', tube(rail, 0.035, 16, 5));
   for (let i = 0; i < 6; i++) {
@@ -504,7 +532,7 @@ export function hearth(k, p, { r = 0.8 } = {}) {
   k.put('bodyFine', ring, p);
   k.put('fire', new THREE.CircleGeometry(r - 0.08, 28).rotateX(-Math.PI / 2).translate(0, 0.24, 0), p);
   const R = k.R;
-  for (let i = 0; i < 7; i++) { const a = R() * TAU, d = R() * r * 0.5, h = 0.25 + R() * 0.3; k.put('podSkin', new THREE.ConeGeometry(0.06 + R() * 0.05, h, 7).translate(Math.sin(a) * d, 0.24 + h / 2, Math.cos(a) * d), p); }
+  for (let i = 0; i < 7; i++) { const a = R() * TAU, d = R() * r * 0.5, h = 0.25 + R() * 0.3; k.put('flame', new THREE.ConeGeometry(0.06 + R() * 0.05, h, 7).translate(Math.sin(a) * d, 0.24 + h / 2, Math.cos(a) * d), p); }
   for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU; k.put('metal', tube([V(Math.sin(a) * r * 0.85, 0.3, Math.cos(a) * r * 0.85), V(Math.sin(a) * 0.1, 1.15, Math.cos(a) * 0.1)], 0.018, 3, 4), p); }
   k.put('metal', new THREE.LatheGeometry([[0, 0], [0.2, 0.02], [0.27, 0.12], [0.26, 0.28], [0.22, 0.32], [0.24, 0.34]].map(([x, y]) => new THREE.Vector2(x, y)), 18).translate(0, 0.72, 0), p);
   k.put('water', new THREE.CircleGeometry(0.21, 16).rotateX(-Math.PI / 2).translate(0, 1.0, 0), p);
@@ -514,8 +542,8 @@ export function hearth(k, p, { r = 0.8 } = {}) {
   const flue = []; for (let i = 0; i <= 6; i++) { const f = i / 6; flue.push(V(Math.sin(f * 3) * 0.06, lerp(2.75, topY, f), 0)); }
   k.put('body', tube(flue, 0.22, 16, 10, false, (t) => 1 - t * 0.35), p);
   for (const y of [3.0, 3.6]) k.put('rib', new THREE.TorusGeometry(0.24, 0.035, 6, 20).rotateX(Math.PI / 2).translate(0, y, 0), p);
-  const gi = k.glow(p.clone().add(V(0, 0.55, 0)), new THREE.Color(1.0, 0.45, 0.15), 1.6, 0.9);
-  k.anim.push((t) => k.glows.setStrength(gi, 0.8 + Math.sin(t * 7.3) * 0.08 + Math.sin(t * 12.1) * 0.06));
+  const gi = k.glow(p.clone().add(V(0, 0.55, 0)), new THREE.Color(1.0, 0.45, 0.15), 1.2, 0.8);
+  k.anim.push((t) => k.glows.setStrength(gi, 0.75 + Math.sin(t * 7.3) * 0.08 + Math.sin(t * 12.1) * 0.06));
   k.block(p, r + 0.35);
 }
 
@@ -622,6 +650,7 @@ export function starLens(k, p, rotY, { s = 1 } = {}) {
 export function starCharts(k, ths, y, level = 0) {
   for (const th of ths) {
     const r = 0.38, p = k.P(th, k.wallR(th, level + y) - 0.04, level + y);
+    k.useWall(th - 0.5 / k.wallR(th, level + y), th + 0.5 / k.wallR(th, level + y), level + y - 0.5, level + y + 0.5, level);
     const n = k.b.car.N(th, k.b.car.tAtY(level + y)).negate();
     const g = new THREE.CircleGeometry(r, 28); g.lookAt(n); g.translate(p.x, p.y, p.z); k.add('chart', g);
     const ring = []; for (let i = 0; i < 28; i++) { const a = (i / 28) * TAU; const q = new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0); q.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), n)); ring.push(q.add(p)); }
@@ -631,7 +660,7 @@ export function starCharts(k, ths, y, level = 0) {
 
 /** the lamp-keeper's great lamp: a huge glowing seed in a ribbed cage */
 export function greatLamp(k, p, { r = 0.55 } = {}) {
-  k.put('podSkin', new THREE.SphereGeometry(r, 24, 18).scale(1, 1.25, 1).translate(0, r * 1.25 + 0.45, 0), p);
+  k.put('egg', new THREE.SphereGeometry(r, 32, 24).scale(1, 1.25, 1).translate(0, r * 1.25 + 0.45, 0), p);
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * TAU, pts = [];
     for (let j = 0; j <= 10; j++) { const f = j / 10, ang = f * Math.PI; pts.push(V(Math.sin(a) * Math.sin(ang) * (r + 0.12), 0.45 + r * 1.25 - Math.cos(ang) * (r * 1.25 + 0.12), Math.cos(a) * Math.sin(ang) * (r + 0.12))); }
@@ -639,8 +668,8 @@ export function greatLamp(k, p, { r = 0.55 } = {}) {
   }
   k.put('lacquerBronze', new THREE.CylinderGeometry(0.4, 0.55, 0.45, 20).translate(0, 0.22, 0), p);
   k.put('rib', new THREE.TorusGeometry(r + 0.14, 0.05, 6, 32).rotateX(Math.PI / 2).translate(0, 0.45 + r * 1.25, 0), p);
-  const gi = k.glow(p.clone().add(V(0, 0.45 + r * 1.25, 0)), new THREE.Color(1.0, 0.65, 0.3), r * 4.5, 1.0);
-  k.anim.push((t) => k.glows.setStrength(gi, 0.9 + Math.sin(t * 1.1) * 0.1));
+  const gi = k.glow(p.clone().add(V(0, 0.45 + r * 1.25, 0)), new THREE.Color(1.0, 0.65, 0.3), r * 3.0, 0.8);
+  k.anim.push((t) => k.glows.setStrength(gi, 0.75 + Math.sin(t * 1.1) * 0.08));
   k.block(p, r + 0.3);
 }
 
@@ -667,6 +696,7 @@ export function perchTree(k, p, { h = 2.2, nests = 2, seed = 3 } = {}) {
 /** a curved bench following the wall, with cushions */
 export function wallBench(k, th0, th1, { level = 0, fab = 0 } = {}) {
   const r = (th) => k.wallR(th, level + 0.6) - 0.3;
+  k.useWall(th0, th1, level, level + 0.9, level);
   k.add('lacquer', gridGeometry(24, 1, (u, v) => k.P(lerp(th0, th1, u), r(lerp(th0, th1, u)) + (v - 0.5) * 0.5, level + 0.45), { flip: true }));
   const front = []; for (let i = 0; i <= 12; i++) { const th = lerp(th0, th1, i / 12); front.push(k.P(th, r(th) - 0.25, level + 0.43)); }
   k.add('rib', tube(front, 0.04, 24, 5));

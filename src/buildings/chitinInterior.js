@@ -4,7 +4,7 @@
 // bioluminescent lamps.
 import * as THREE from 'three';
 import { buildShell, openingTest } from './carapace.js';
-import { materials, planarUV } from '../materials/library.js';
+import { materials, planarUV, GLOW, HALO } from '../materials/library.js';
 import { rugTexture, plateHalfWidth, pavingTextures, membraneTexture, shellWallTextures } from '../materials/textures.js';
 import { chitinBed, seatCushion, pillowGeometry, softBoxEquator, FABRICS } from './softFurnishings.js';
 import { newBag, bagMeshes, seedPod, shellPotGeometry } from '../props.js';
@@ -35,7 +35,7 @@ export function buildChitinInterior(house) {
   const veins = (rx, ry) => { const t = membraneTexture(512).clone(); t.repeat.set(rx, ry); t.needsUpdate = true; return t; };
   // the ceiling is dark glossy shell; the plates glow through it where the sun hits them outside
   const ceilMat = new THREE.MeshStandardMaterial({
-    name: 'innerCeiling', color: new THREE.Color(0.2, 0.12, 0.08), emissiveMap: glowTex, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0.62,
+    name: 'innerCeiling', color: new THREE.Color(0.2, 0.12, 0.08), emissiveMap: glowTex, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: GLOW.shell * 1.2,
     bumpMap: veins(28, 6), bumpScale: 2.5, roughness: 0.24, metalness: 0.3, envMapIntensity: 0.35,
   });
   // lower walls: rows of overlapping inner shell plates with growth lines, a glowing vein lace
@@ -44,7 +44,7 @@ export function buildChitinInterior(house) {
   const wallTex = (t, rx) => { const c = t.clone(); c.repeat.set(rx, 1); c.needsUpdate = true; return c; };
   const wallParams = {
     name: 'innerWall', color: new THREE.Color(0.62, 0.44, 0.34), normalScale: new THREE.Vector2(1.4, 1.4),
-    emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 1.0, roughness: 0.28, metalness: 0.3, envMapIntensity: 0.4,
+    emissive: new THREE.Color(1, 1, 1), emissiveIntensity: GLOW.shell * 1.5, roughness: 0.28, metalness: 0.3, envMapIntensity: 0.4,
   };
   const wallMat = fakeFilm(new THREE.MeshStandardMaterial({ ...wallParams, map: wallTex(WT.map, 3), normalMap: wallTex(WT.normal, 3), emissiveMap: wallTex(WT.emissive, 3) }), 0.7, { phase: 0.55 });
   const podWallMat = fakeFilm(new THREE.MeshStandardMaterial({ ...wallParams, map: wallTex(WT.map, 2), normalMap: wallTex(WT.normal, 2), emissiveMap: wallTex(WT.emissive, 2) }), 0.7, { phase: 0.55 });
@@ -146,7 +146,7 @@ export function buildChitinInterior(house) {
     }
     // the niches: a dished glowing pocket behind each cut, a rolled frame, a sill and a little treasure
     const nicheMat = fakeFilm(new THREE.MeshStandardMaterial({ name: 'nicheLining', color: new THREE.Color(0.35, 0.2, 0.15), roughness: 0.25, metalness: 0.2,
-      emissive: new THREE.Color(1, 1, 1), emissiveMap: wallTex(WT.emissive, 2), emissiveIntensity: 2.2, side: THREE.DoubleSide }), 0.9);
+      emissive: new THREE.Color(1, 1, 1), emissiveMap: wallTex(WT.emissive, 2), emissiveIntensity: GLOW.lamp, side: THREE.DoubleSide }), 0.9);
     const pockets = [];
     NICHES.forEach(([th, w, y0, y1], k) => {
       const Rm = main.radiusAt(th, (y0 + y1) / 2), spring = y1 - w;
@@ -508,7 +508,7 @@ function basin(p, M, nacre) {
   const g = new THREE.Group();
   const prof = [[0, 0], [0.32, 0], [0.34, 0.05], [0.14, 0.12], [0.1, 0.5], [0.16, 0.62], [0.52, 0.8], [0.58, 0.9], [0.55, 0.93], [0.47, 0.85], [0, 0.82]].map(([x, y]) => new THREE.Vector2(x, y));
   const bowl = new THREE.Mesh(new THREE.LatheGeometry(prof, 40), nacre); bowl.castShadow = true; bowl.receiveShadow = true;
-  const liquidMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(0.05, 0.7, 0.6), emissiveIntensity: 1.3, roughness: 0.05 });
+  const liquidMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(0.05, 0.7, 0.6), emissiveIntensity: GLOW.subtle * 1.4, roughness: 0.05 });
   const liquid = new THREE.Mesh(new THREE.CircleGeometry(0.5, 40), liquidMat); liquid.rotation.x = -Math.PI / 2; liquid.position.y = 0.87;
   g.add(bowl, liquid);
   const motes = [];
@@ -517,7 +517,7 @@ function basin(p, M, nacre) {
   return {
     group: g,
     update: (t) => {
-      liquidMat.emissiveIntensity = 1.2 + Math.sin(t * 1.7) * 0.25;
+      liquidMat.emissiveIntensity = GLOW.subtle * (1.3 + Math.sin(t * 1.7) * 0.25);
       motes.forEach((m, i) => { const a = t * 0.4 + i * 0.8; m.position.set(Math.cos(a) * 0.3, 1.0 + ((t * 0.15 + i * 0.13) % 1) * 0.9, Math.sin(a) * 0.3); });
     },
   };

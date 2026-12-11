@@ -91,10 +91,13 @@ src/buildings/districtBuilding.js  a town building (dome / tower / hall): shell,
                                  plinth and steps, tower stairs, near and far levels, walking rules
 src/buildings/interiorKit.js     the interior kit: the shell room, tower levels and ~35 seeded furniture pieces
 src/buildings/districtInteriors.js  a room recipe for each building function (family, workshop, kitchen, …)
+src/buildings/roomDressing.js    the lived-in layer: clutter, wall decor and hanging things for each function,
+                                 placed in whatever space the recipe left free (keeps doors, lanes and stairs clear)
 src/materials/chitin.js    iridescent plate / body / rib materials
 src/materials/textures.js  procedural textures (plates, root veins, paving, membrane, bell net, inner wall plates,
                            fabric, planks, rug)
 src/materials/library.js   shared material instances (Physical only for hero surfaces; Standard + fakeFilm elsewhere)
+                           and the shared glow levels (GLOW: shell / subtle / lamp / fire, HALO for glow halos)
 src/optimize.js            performance kit: bakeStatic (merge static meshes per material), GlowSprites (fake lamp
                            glows), caster/dynamic tags and the shadow policy
 src/controls.js            orbit + first-person controls, preset views
@@ -103,6 +106,8 @@ tools/shot.mjs             headless Edge screenshot tool (node tools/shot.mjs sh
 tools/perf.mjs             frame-time benchmark of every view at every quality level (node tools/perf.mjs)
 tools/profile.mjs          what each part of the scene costs (node tools/profile.mjs high front)
 tools/round4.mjs           screenshots inside every town building (node tools/round4.mjs shots/round4)
+tools/round5.mjs           every interior from two angles (both floors of towers), the glow hot spots up close,
+                           and the outdoor views (node tools/round5.mjs shots/round5/after; Q=medium for Medium)
 tools/navcheck.mjs         walkability check: can you reach every door and upper floor on foot?
 ROADMAP.md                 the plan for more themed jellyfish, tunnels between them, and keeping it fast
 ```
@@ -114,3 +119,5 @@ New buildings (workshops, halls, towers, bridges) should go in `src/buildings/`.
 To add a building to the town, add an entry to the `buildings` list in `src/jellies.js` (type, function, angle, distance, size, seed). A new function needs a room recipe in `src/buildings/districtInteriors.js`, built from the pieces in `interiorKit.js`.
 
 Follow the performance rules in PERF-NOTES.md: shared materials, `bakeStatic()` at the end of the builder, a far (LOD) version, interiors only when near, no new real lights (glow halos instead), and only big shapes cast shadows.
+
+Glowing things take their brightness from `GLOW` in `src/materials/library.js` (`shell`, `subtle`, `lamp`, `fire`) and never a number of their own, so a new building can't end up brighter than the rest. To furnish a new building function, add a theme to `THEMES` in `src/buildings/roomDressing.js`.

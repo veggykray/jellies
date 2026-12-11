@@ -9,6 +9,8 @@ await page.waitForFunction(() => window.__app && window.__app.ready(), null, { t
 const res = await page.evaluate(() => {
   const app = window.__app, nav = app.nav, J = app.jellies[0];
   for (const b of J.district.buildings) b.doorState.open = 1;
+  // build every interior first, so their furniture and clutter count as obstacles
+  for (const s of J.interiors.slots) J.interiors.ensure(s);
   const G = 0.4, STEP = 0.6, key = (i, j, y) => i + ',' + j + ',' + Math.round(y * 4);
   const start = [2.6, 12.5], y0 = nav.groundAt(2.6, 12.5);
   const seen = new Set([key(Math.round(start[0] / G), Math.round(start[1] / G), y0)]);

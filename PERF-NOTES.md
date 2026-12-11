@@ -78,7 +78,8 @@ Follow `src/buildings/chitinHouse.js` as the template.
    wired up in `src/jelly.js`): it shows only the nearest interior within range, builds it the first time
    you approach, and keeps it cached. Only one interior is ever visible.
 6. **No new real lights.** Use glowing materials (`glowWarm`, `glowTeal`, `podSkin`…) plus a
-   `GlowSprites` halo. Bloom does the rest. The scene keeps a fixed set of lights (sun, sky light,
+   `GlowSprites` halo. Brightness comes from the shared `GLOW` levels in `src/materials/library.js`
+   (round 5), never a hand-picked number. Bloom does the rest. The scene keeps a fixed set of lights (sun, sky light,
    chandelier, pod lamp); a district interior gives two light *anchors* and borrows the chandelier and
    pod lamp while it is showing.
 7. **Shadows: big shapes only.** Tag shells and roofs with `caster()`; small props don't cast. Shadows are
@@ -143,3 +144,61 @@ budget (max 191 calls, 1.33 M triangles). Full Low/Medium/High pairs are in `sho
 | Street clutter (lamps, kerb beads, pods) drawn in wide shots where it is sub-pixel | Hidden beyond 75 m from the jelly centre. |
 | Round 3 hid the district while you're inside the hero house; the refactor had dropped it | Restored in `src/jelly.js` (district and streets hidden inside the hero house). |
 | One shadow map now has to cover the whole town (±47 m instead of ±30 m) | Shadow map 2048 on Low/Medium and 4096 on High, so the sharpness is about the same; it is still drawn once, so this costs memory, not frame time (measured: no difference). |
+
+
+## Round 5: glow fix and fuller district interiors
+
+### Glow
+
+| Before | After |
+|---|---|
+| Every builder picked its own emissive number (1.0 to 5.0) | One shared set in `src/materials/library.js`: `GLOW = { shell 0.5, subtle 0.7, lamp 1.25, fire 1.9 }`, used by every glowing material (lamps, pods, fire, window glass, glowing veins in walls and ceilings, water, threads, star charts) |
+| Lamp pods rendered as flat white blobs | `glowCore()`: bright where you look straight in, dimmer and deeper amber toward the rim; lamp pods and the great lamp also get a veined, banded "egg" skin, so you see the lamp's surface and shape |
+| Hearth: a white pool with white cones | Coal bed of dark crusts with glowing cracks; flames are hot orange with redder edges |
+| Glow halos up to 2.5 m across at full strength, even when you stood next to them | `HALO` scales every halo (60% size, 50% strength), and a halo fades away as you walk up to it |
+| Bloom: threshold 0.82, intensity 0.75, radius 0.72 (bright walls and lamps hazed the whole room) | Threshold 1.05, intensity 0.42, radius 0.55: only lamp cores and fire bloom |
+| Lamp-keeper's top light sat on the great lamp's cage (intensity 6) | Lifted 1.3 m and halved; district room lights 20–40% lower |
+
+Before/after pairs: `shots/round5/before*/` and `shots/round5/after*/` (`glow-lampkeeper.png` is Steve's
+feedback shot; `glow-hearth.png` the fire), at High and Medium.
+
+### Interiors
+
+`src/buildings/roomDressing.js` runs after each room recipe. A theme per building function lists wall pieces
+(sacks, chests, jars, fungi, scroll piles, cloth bolts, tools, rope, plate stacks, toys, nests…), floor
+clusters (seating with a rug, prep tables, chart tables, toy mats, nests) and wall decor (tapestries, plaques,
+herb bundles, skeins, small shelves), plus ceiling bundles and garlands. It places them wherever the recipe
+left space, keeping the doorway, a lane to the middle, the tower stairs (it only tucks things under the high
+part of the flight), the stairwell and the landing clear. New focal pieces: an orrery (stargazer), a chart table
+(lookout), a lamp cart (lamp-keeper), a fungus garden (hermit). Everything merges into the room's existing
+material batches.
+
+| Interior | Draw calls before → after | Triangles before → after | First-build time |
+|---|---|---|---|
+| all 12 | 17–32 → 19–36 | 76–111 k → 95–165 k | 0.1–0.3 s → 0.2–0.45 s (once, on approach) |
+
+Budget is 60 calls / 250 k triangles: every room is inside it.
+
+### Frame rate (`node tools/perf.mjs`, round 4 and round 5 alternating on the same machine state)
+
+The laptop was in its throttled state again (see round 4), so only back-to-back pairs compare fairly.
+
+| Medium | round 4 fps | round 5 fps | round 4 calls / tris | round 5 calls / tris |
+|---|---|---|---|---|
+| wide | 40 | 37 | 121 / 771 k | 121 / 771 k |
+| front | 24 | 25 | 187 / 1301 k | 187 / 1301 k |
+| interior | 30 | 30 | 144 / 866 k | 144 / 866 k |
+| bed | 30 | 30 | 131 / 838 k | 131 / 838 k |
+| town | 30 | 30 | 109 / 850 k | 109 / 850 k |
+| hall (hearth) | 36 | 33 | 99 / 712 k | 103 / 747 k |
+| tower (stargazer) | 39 | 40 | 98 / 731 k | 104 / 756 k |
+
+| High | round 4 fps | round 5 fps (two runs) |
+|---|---|---|
+| wide | 19 | 18 / 17 |
+| interior | 16 | 17 / 15 |
+| hall | 17 | 16 / 17 |
+| tower | 21 | 21 / 20 |
+
+Same speed within measurement noise; the fuller rooms add 4–6 draw calls inside a district building.
+Raw output: `shots/round5/perf-*.txt`.
