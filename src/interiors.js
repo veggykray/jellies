@@ -73,7 +73,7 @@ export class InteriorManager {
 
   /** camLocal: camera position in jelly space. Returns true when the shown interior changed
    *  (the shadow map must then be redrawn: the hero interior's furniture casts shadows) */
-  update(camLocal, t, dt) {
+  update(camLocal, t, dt, hint = null) {
     let changed = false;
     let best = null, bd = Infinity;
     for (const s of this.slots) {
@@ -93,6 +93,10 @@ export class InteriorManager {
     else if (this.sinceBuild > BUILD_GAP) {
       let next = null, nd = Infinity;
       for (const s of this.slots) if (!s.interior && s.dist < Math.max(PREBUILD, s.range + 14) && s.dist < nd) { next = s; nd = s.dist; }
+      // round 8: on the way in (walking a tunnel toward this jellyfish), build the rooms nearest the arrival
+      // door ahead of time, in slices, so nothing is left to build when you step off the jetty
+      // (all of them, nearest the door first: a tunnel's second half is ~30 s, and every room takes well under one)
+      if (!next && hint) for (const s of this.slots) { const d = hint.distanceTo(s.center); if (!s.interior && d < nd) { next = s; nd = d; } }
       if (next) { this.start(next); this.step(); }
     }
     if (this.active?.interior) this.active.interior.update(t);
@@ -116,6 +120,9 @@ export class InteriorManager {
     if (had) this.placeLights();
     return had;
   }
+
+  /** true while nothing near `hint` is left to build (round 8: the tunnel pre-build is done) */
+  warmDone() { return !this.pending && this.slots.every((s) => s.interior); }
 
   /** is the camera inside any building? (used to skip far-away scenery) */
   inside(camLocal) { return this.slots.some((s) => s.dist < s.range && s.inside(camLocal)); }

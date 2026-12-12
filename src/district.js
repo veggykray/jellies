@@ -40,7 +40,7 @@ export function buildDistrictBuildings(specs) { return specs.map((sp) => buildDi
  */
 export function buildDistrictStandIn(buildings) {
   const M = materials();
-  const MAT = { body: M.body, plate: M.plate, rib: M.rib, paving: M.paving, glowWarm: M.glowWarm };
+  const MAT = { body: M.body, plate: M.plate, rib: M.rib, ribDark: M.ribDark, paving: M.paving, glowWarm: M.glowWarm };
   const lists = {};
   // round 7: each building's dedicated stand-in level (~2 k triangles), not its far level + plinth
   for (const b of buildings) for (const [mat, list] of Object.entries(b.stand)) (lists[mat] ||= []).push(...list);
@@ -55,21 +55,27 @@ export function buildDistrictStandIn(buildings) {
 }
 
 /** specs: building specs, or buildings already made by buildDistrictBuildings() */
-export function buildDistrict(specs) {
+export function buildDistrict(specs) { const it = buildDistrictSteps(specs); let r; while (!(r = it.next()).done); return r.value; }
+
+/** the same in slices (round 8): yields after each building's geometry is packed and after each batch, so a
+ *  town arriving at a tunnel's midpoint is spread over several frames instead of one ~120 ms hitch */
+export function* buildDistrictSteps(specs) {
   const M = materials();
   const buildings = specs.map((sp) => (sp.car ? sp : buildDistrictBuilding(sp)));
-  const MAT = { body: M.body, plate: M.plate, rib: M.rib, ribDark: M.ribDark, glass: M.glass, paving: M.paving, glowWarm: M.glowWarm, door: M.bodyFine };
+  const MAT = { body: M.body, plate: M.plate, rib: M.rib, ribDark: M.ribDark, glass: M.glass, paving: M.paving, glowWarm: M.glowWarm, door: M.bodyFine, nacre: M.nacre };
   const CASTS = new Set(['body', 'plate', 'rib', 'paving']);
 
   // gather: entries[mat] = [{ b, level, geo }]
   const entries = {};
   const put = (mat, b, level, geo) => { (entries[mat] ||= []).push({ b, level, geo }); };
-  buildings.forEach((b, i) => {
-    for (const level of ['always', 'near', 'far']) for (const [mat, list] of Object.entries(b[level])) if (list.length) { try { put(mat, i, level, mergeIndexed(list, mat === 'plate')); } catch (e) { throw new Error(`${b.spec.id} ${level} ${mat}: ${e.message}`); } }
+  for (const [i, b] of buildings.entries()) {
+    for (const level of ['always', 'near', 'far']) for (const [mat, list] of Object.entries(b[level])) if (list && list.length) { try { put(mat, i, level, mergeIndexed(list, mat === 'plate')); } catch (e) { throw new Error(`${b.spec.id} ${level} ${mat}: ${e.message}`); } }
     put('door', i, 'door', mergeIndexed([b.doorParts.leaf], false));
     put('rib', i, 'door', mergeIndexed(b.doorParts.trim, false));
-    put('glowWarm', i, 'door', mergeIndexed([b.doorParts.port], false));
-  });
+    put('glass', i, 'door', mergeIndexed([b.doorParts.port], false)); // round 8: an amber fanlight (was a glowing boss)
+    if (b.doorParts.plates.length) put('plate', i, 'door', mergeIndexed(b.doorParts.plates, true)); // shell scales on the leaf
+    yield;
+  }
 
   const group = new THREE.Group(); group.name = 'district';
   const inst = buildings.map(() => ({ near: [], far: [], door: [] })); // [{ mesh, id }]
@@ -93,6 +99,7 @@ export function buildDistrict(specs) {
       e.geo.dispose();
     }
     group.add(bm);
+    yield;
   }
 
   // per building state
@@ -121,7 +128,7 @@ export function buildDistrict(specs) {
       let changed = false;
       buildings.forEach((b, i) => {
         const S = state[i];
-        const d = _c.copy(b.center).sub(camLocal).length(), pad = Math.max(0, b.R0 + NEAR_PAD - NEAR_IN, (b.H - 12) * 0.6); // (tall spires too)
+        const d = _c.copy(b.center).sub(camLocal).length(), pad = Math.max(0, b.R0 > 8 ? 2 * b.R0 - 8 : b.R0 + NEAR_PAD - NEAR_IN, (b.H - 12) * 0.6); // (tall spires too; round 8: a great hall shows its real doorway from anywhere on its plaza)
         if (!S.near && d < NEAR_IN + pad && camLocal.y < LOW_IN) { setNear(i, true); changed = true; }
         else if (S.near && (d > NEAR_OUT + pad || camLocal.y > LOW_OUT)) { setNear(i, false); changed = true; }
         // doors open when you come close (from inside too)

@@ -97,7 +97,7 @@ async function start() {
   const swapTo = async (j) => {
     const old = active; active = j;
     if (!j.townReady) say(`Building ${j.cfg.name}…`);
-    await j.setActive(true, frame);   // built over a few frames the first time
+    await j.setActive(true, frame, warmRender);   // built over a few frames the first time
     say('');
     if (active !== j) { await j.setActive(false); return; } // you turned back while it was building
     await old.setActive(false);
@@ -278,6 +278,39 @@ async function start() {
     fAcc = 0; fN = 0; fWorst = 0;
   }
 
+  const warmRT = new THREE.WebGLRenderTarget(4, 4);
+  // first its shaders, compiled in the background (parallel compile where the GPU driver allows it), then
+  // one tiny draw to upload its geometry; meanwhile the next room waits
+  let warming = false;
+  const warmRoom = (obj) => {
+    warming = true;
+    const hidden = []; obj.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    const prev = renderer.getRenderTarget(); renderer.setRenderTarget(post.enabled ? post.composer.inputBuffer : null);
+    let p; try { p = renderer.compileAsync(obj, camera, scene); } finally { renderer.setRenderTarget(prev); for (const o of hidden) o.visible = false; }
+    p.then(() => requestAnimationFrame(() => { try { warmRender(obj); } finally { warming = false; } }));
+  };
+  // Only the room is drawn: it and the lights go on a spare layer that the camera and the sun's shadow camera
+  // look at for this one draw (so the light setup, and so the shader variants, match the real frames).
+  const WARM_LAYER = 31, lightsAll = [];
+  scene.traverse((o) => { if (o.isLight) lightsAll.push(o); });
+  const warmRender = (obj) => {
+    const touched = [];
+    obj.traverse((o) => touched.push([o, o.visible, o.frustumCulled]));
+    for (const [o] of touched) { o.visible = true; o.frustumCulled = false; o.layers.enable(WARM_LAYER); }
+    for (const l of lightsAll) l.layers.enable(WARM_LAYER);
+    const camMask = camera.layers.mask, shMask = sun.shadow.camera.layers.mask;
+    camera.layers.set(WARM_LAYER); sun.shadow.camera.layers.set(WARM_LAYER);
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(warmRT); renderer.shadowMap.needsUpdate = true;
+    try { renderer.render(scene, camera); } finally {
+      renderer.setRenderTarget(prev);
+      camera.layers.mask = camMask; sun.shadow.camera.layers.mask = shMask;
+      for (const l of lightsAll) l.layers.disable(WARM_LAYER);
+      for (const [o, v, f] of touched) { o.visible = v; o.frustumCulled = f; o.layers.disable(WARM_LAYER); }
+      renderer.shadowMap.needsUpdate = true; // the real map is redrawn next frame without it
+    }
+  };
+
   /* ---------------- loop */
   const clock = new THREE.Clock();
   let t = Q.has('t') ? +Q.get('t') : 0;
@@ -289,10 +322,23 @@ async function start() {
     const want = pickJelly(camera.position);
     if (want && want !== active) setActiveJelly(want);
     for (const tn of tunnels) tn.update(t, dt, camera.position);
+    // round 8: walking a tunnel toward the active jellyfish? then its rooms by the arrival door are built ahead
+    // (in slices) and every shader of its town is compiled before you step off the jetty
+    let arrival = null;
+    for (const T of tunnels) { const q = T.param(camera.position); if (q.inTube && q.d < 4) { arrival = active === T.from ? T.a.door : active === T.to ? T.b.door : null; break; } }
+    if (!switching && active.townReady && (active.warm ?? 0) < (active.prewarmed ? 2 : 1)) {
+      active.warm = active.prewarmed ? 2 : 1;
+      const p0 = renderer.info.programs.length, t0 = performance.now();
+      active.warmShaders(renderer, camera, scene, post.enabled ? post.composer.inputBuffer : null);
+      (window.__warmLog ||= []).push({ jelly: jellies.indexOf(active), stage: active.warm, newProgs: renderer.info.programs.length - p0, ms: Math.round(performance.now() - t0) });
+    }
+    // a room that finished building last frame: draw it once into a tiny hidden target (with a shadow pass),
+    // so its geometry is on the GPU and every shader it needs exists before it is ever shown
+    if (active.warmQueue.length && !warming) warmRoom(active.warmQueue.shift());
     // each jelly: doors, near/far detail, which interior is showing
     let inside = false;
     for (const j of jellies) {
-      const r = j.update(t, dt, camera, controls.mode === 'walk');
+      const r = j.update(t, dt, camera, controls.mode === 'walk', j === active ? arrival : null);
       if (r.shadowsDirty) renderer.shadowMap.needsUpdate = true; // a door moved or a building changed detail
       inside ||= r.inside;
     }

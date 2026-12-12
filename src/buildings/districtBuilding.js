@@ -11,7 +11,7 @@ import { makeCarapace, buildShell, buildPlates, carapacePlates, openingPath, gro
 import { plateColor } from '../materials/chitin.js';
 import { planarUV } from '../materials/library.js';
 import { floorAt } from '../jellyfish.js';
-import { rng, tube, gridGeometry, lerp, clamp, smoothstep } from '../util.js';
+import { rng, tube, gridGeometry, lerp, clamp, smoothstep, tint } from '../util.js';
 
 const TAU = Math.PI * 2;
 export const WALL = 0.22;
@@ -130,7 +130,7 @@ export function buildDistrictBuilding(spec) {
     .filter((pl) => !(pl.row === lastRow && T.eave * s < 4 && Math.abs(wrap(pl.a)) < 0.42)) // keep the door clear
     .filter((pl) => !(T.skirt && pl.row === rows.length - 1 && Math.abs(wrap(pl.a)) < 0.4));
   const near = { body: [], plate: [], rib: [], ribDark: [], glass: [] };
-  const far = { body: [], plate: [], rib: [], glowWarm: [] };
+  const far = { body: [], plate: [], rib: [], ribDark: [], glass: [] };
   const always = { paving: [], body: [], rib: [] };
 
   const PN = buildPlates(car.S, plates, { nu: 9, nv: 10, ribRadius: 0.05 * s, ribSegs: 26, ribRadial: 5 });
@@ -141,7 +141,7 @@ export function buildDistrictBuilding(spec) {
   /* ---------------- stand-in level (round 7): what another jellyfish's town looks like from 100+ m away.
      Plates as simple curved scales (no rims or spines), a coarse shell, a plain plinth disc; ~2 k triangles a
      building, so a whole town's stand-in stays well under the 60 k guide. */
-  const stand = { body: [], plate: [], paving: [], glowWarm: [], rib: [] };
+  const stand = { body: [], plate: [], paving: [], glowWarm: [], rib: [], ribDark: [] };
   stand.plate.push(buildPlates(car.S, plates.map((p) => ({ ...p, spine: 0, rib: false })), { nu: 3, nv: 3 }).plates);
   stand.body.push(buildShell(car, { nu: T.nu ? 40 : 20, nv: spec.type === 'tower' ? 14 : T.nu ? 14 : 9, t0: Math.max(0.002, tE * 0.6) }));
 
@@ -152,20 +152,27 @@ export function buildDistrictBuilding(spec) {
   /* ---------------- framed openings, glass, spokes */
   near.rib.push(tube(openingPath(car, grownOpening(door, 0.07), -WALL / 2, 64), 0.18, 64, 10, false));
   near.rib.push(tube(openingPath(car, grownOpening(door, 0.25), 0.03, 48), 0.06, 48, 6, false));
+  // round 8: a deep dark reveal through the wall's thickness, and a shell threshold at the foot of the arch
+  near.ribDark.push(doorReveal(car, door));
+  always.rib.push(doorThreshold(car, door, s));
   for (const op of windows) {
     near.rib.push(tube(openingPath(car, grownOpening(op, 0.06), -WALL / 2, 40), 0.12, 40, 8, true));
     near.rib.push(tube(openingPath(car, grownOpening(op, 0.19), 0.03, 40), 0.045, 40, 6, true));
     near.ribDark.push(...windowSpokes(car, op));
     const t = car.tAtY(op.y), c = car.S(op.th, t, -WALL / 2 - 0.02), n = car.N(op.th, t);
     const g = new THREE.CircleGeometry(op.r + 0.05, 24); g.lookAt(n); g.translate(c.x, c.y, c.z); near.glass.push(g);
-    const gf = new THREE.CircleGeometry(op.r * 0.95, 14), cf = car.S(op.th, t, 0.04); gf.lookAt(n); gf.translate(cf.x, cf.y, cf.z); far.glowWarm.push(gf);
-    const gs = new THREE.CircleGeometry(op.r * 0.95, 6); gs.lookAt(n); gs.translate(cf.x, cf.y, cf.z); stand.glowWarm.push(gs);
+    // round 8: far windows are amber glass in a dark rimmed socket (not flat cream discs)
+    const cf = car.S(op.th, t, 0.03);
+    const sock = new THREE.CircleGeometry(op.r * 1.02, 14); sock.lookAt(n); sock.translate(cf.x, cf.y, cf.z); far.ribDark.push(sock);
+    const gf = new THREE.CircleGeometry(op.r * 0.78, 14), cg = car.S(op.th, t, 0.045); gf.lookAt(n); gf.translate(cg.x, cg.y, cg.z); far.glass.push(gf);
+    far.rib.push(tube(openingPath(car, grownOpening(op, 0.04), 0.05, 14), 0.07, 14, 4, true));
+    const gs = new THREE.CircleGeometry(op.r * 0.6, 6); gs.lookAt(n); gs.translate(cf.x, cf.y, cf.z); stand.glowWarm.push(gs);
   }
-  { // far: a glowing doorway shape
-    const t0 = car.tAtY(1.1), dp = car.S(0, t0, 0.05), dn = car.N(0, t0);
-    const shape = new THREE.Shape(), w = door.w, h0 = -1.1, sp = door.spring - 1.1, tp = door.top - 1.1;
-    shape.moveTo(-w, h0); shape.lineTo(-w, sp); shape.absellipse(0, sp, w, tp - sp, Math.PI, 0, true); shape.lineTo(w, h0);
-    const dg = new THREE.ShapeGeometry(shape, 8); dg.lookAt(dn); dg.translate(dp.x, dp.y, dp.z); far.glowWarm.push(dg);
+  { // far and stand-in (round 8): a dark recessed doorway in a rolled rib frame, with a threshold step and a
+    // faint warm glimpse of the room low in the opening (it used to be a flat glowing cream panel)
+    const fd = doorwayFar(car, door);
+    far.ribDark.push(fd.dark); far.rib.push(fd.frame, fd.sill); far.glass.push(fd.glimpse);
+    stand.ribDark.push(fd.darkLite); stand.rib.push(fd.frameLite);
   }
 
   /* ---------------- crown horn, buttress roots, brow over the door */
@@ -199,6 +206,48 @@ export function buildDistrictBuilding(spec) {
       near.rib.push(tube(pts, w, 520, 10, false, (t) => 1.25 - t * 0.5)); near.ribDark.push(...spines);
       far.rib.push(tube(ptsF, w, 120, 5, false, (t) => 1.25 - t * 0.5));
       stand.rib.push(tube(ptsF, w, 52, 3, false, (t) => 1.25 - t * 0.5));
+    }
+    // round 8: ornament for the spire's middle (it was plain bark between the plated crown and the plated foot):
+    // rolled ribbed bands, a girdle of small scale plates, pearl inlay lines, short buttress ribs at the foot of
+    // the middle, and tassels of tendrils hanging under the bands. Everything stops short of the climbing windows.
+    const winNear = (th, y, pad) => windows.some((op) => Math.abs(wrap(th - op.th)) * car.radiusAt(op.th, op.y) < op.r + pad && Math.abs(y - op.y) < op.r + pad);
+    const ringRuns = (y, off, pad, n = 220) => { const runs = []; let run = []; const t = car.tAtY(y);
+      for (let i = 0; i <= n; i++) { const th = (i / n) * TAU; if (winNear(th, y, pad) || (y < 4 && Math.abs(wrap(th)) < 0.25)) { if (run.length > 3) runs.push(run); run = []; continue; } run.push(car.S(th, t, off)); }
+      if (run.length > 3) runs.push(run); return runs; };
+    const yM0 = T.skirt.y0 * s + 0.4, yM1 = T.eave * s - 0.8;
+    const bands = [lerp(yM0, yM1, 0.12), lerp(yM0, yM1, 0.47), lerp(yM0, yM1, 0.8)];
+    near.nacre = []; far.nacre = [];
+    for (const [bi, y] of bands.entries()) {
+      for (const run of ringRuns(y, 0.06, 0.35)) {
+        near.rib.push(tube(run, 0.13, run.length * 2, 8)); far.rib.push(tube(run.filter((_, i) => i % 4 === 0), 0.13, Math.ceil(run.length / 2), 4));
+        // a pearl inlay line a hand's width above and below each band
+        for (const dy of [0.32, -0.32]) { const t2 = car.tAtY(y + dy); near.nacre.push(tube(run.map((p) => { const L = local(p.x, p.z); return car.S(L.th, t2, 0.025); }), 0.028, run.length, 4)); }
+      }
+      // tendril tassels hanging under the band (every ~25 degrees, skipping windows)
+      for (let k = 0; k < 15; k++) {
+        const th = (k / 15) * TAU + bi * 0.21; if (winNear(th, y - 0.8, 0.4) || (y < 6 && Math.abs(wrap(th)) < 0.4)) continue;
+        const top = car.S(th, car.tAtY(y - 0.1), 0.12), n = car.N(th, car.tAtY(y - 0.1));
+        for (let j = 0; j < 3; j++) {
+          const L = 0.7 + R() * 0.6, sw = (j - 1) * 0.09;
+          const sideV = new THREE.Vector3(-n.z, 0, n.x);
+          near.ribDark.push(tube([top.clone().addScaledVector(sideV, sw * 0.5), top.clone().addScaledVector(sideV, sw).addScaledVector(n, 0.1).setY(top.y - L * 0.5), top.clone().addScaledVector(sideV, sw * 1.3).addScaledVector(n, 0.06).setY(top.y - L)], 0.028, 6, 4, false, (q) => Math.max(0.15, 1 - q * 0.8)));
+          const bead = new THREE.SphereGeometry(0.05, 8, 6); const bp = top.clone().addScaledVector(sideV, sw * 1.3).addScaledVector(n, 0.06).setY(top.y - L - 0.03); bead.translate(bp.x, bp.y, bp.z); near.nacre.push(bead);
+        }
+      }
+    }
+    // a girdle of small scale plates between the first two bands
+    { const yA = lerp(bands[0], bands[1], 0.18), yB = lerp(bands[0], bands[1], 0.82), n = 34, gird = [];
+      for (let k = 0; k < n; k++) { const th = (k / n) * TAU + 0.05; if (winNear(th, (yA + yB) / 2, 0.55)) continue;
+        gird.push({ a: th, da: (TAU / n) * 1.25, b0: car.tAtY(yA), b1: car.tAtY(yB), lift: 0.06, curl: 0.03, base: 0.05, color: plateColor(R, 0.3 + (k % 5) * 0.09), spine: k % 3 === 0 ? 0.16 : 0, ribScale: 0.7 }); }
+      const PG = buildPlates(car.S, gird, { nu: 6, nv: 6, ribRadius: 0.04, ribSegs: 14, ribRadial: 4 });
+      near.plate.push(PG.plates); near.rib.push(...PG.ribs); near.ribDark.push(...PG.spines);
+      far.plate.push(buildPlates(car.S, gird.map((p) => ({ ...p, spine: 0, rib: false })), { nu: 3, nv: 3 }).plates);
+    }
+    // short buttress ribs rising from the plated foot into the middle, between the windows
+    for (let k = 0; k < 12; k++) {
+      const th = (k / 12) * TAU + 0.26; if (Math.abs(wrap(th)) < 0.5) continue;
+      const pts = []; for (let i = 0; i <= 10; i++) { const y = lerp(yM0 - 0.3, bands[0] - 0.15, i / 10); if (winNear(th, y, 0.3)) break; pts.push(car.S(th, car.tAtY(y), 0.05 + 0.1 * Math.sin((i / 10) * Math.PI))); }
+      if (pts.length > 4) { near.rib.push(tube(pts, 0.1, 16, 6, false, (t) => 1.2 - t * 0.6)); far.rib.push(tube(pts, 0.1, 6, 4, false, (t) => 1.2 - t * 0.6)); }
     }
   }
   const brow = doorBrow(car, door, R);
@@ -403,8 +452,40 @@ function buildPlinth({ car, local, toWorld, base, yaw, cx, cz, R0, s }) {
   return { paving: [top, ...steps], body: [side], rib: [tube(curb, 0.08, curb.length * 2, 6)], surface, stepFoot, lite };
 }
 
+/* ---------------- doorways (round 8) */
+const archShape = (w, h0, sp, tp) => { const s = new THREE.Shape(); s.moveTo(-w, h0); s.lineTo(-w, sp); s.absellipse(0, sp, w, tp - sp, Math.PI, 0, true); s.lineTo(w, h0); s.lineTo(-w, h0); return s; };
+/** the far / stand-in doorway: a dark arch on the shell, a rolled frame, a sill, a faint warm glimpse inside */
+function doorwayFar(car, door) {
+  const t0 = car.tAtY(1.1), dn = car.N(0, t0).setY(0).normalize(), w = door.w, sp = door.spring - 1.1, tp = door.top - 1.1;
+  const place = (g, off) => { const p = car.S(door.th, t0, off); g.lookAt(dn); g.translate(p.x, p.y, p.z); return g; };
+  const dark = place(new THREE.ShapeGeometry(archShape(w * 0.98, -1.1, sp, tp), 10), 0.035);
+  const darkLite = place(new THREE.ShapeGeometry(archShape(w, -1.1, sp, tp), 3), 0.05);
+  // the glimpse: a low warm half-moon deep in the opening, like lamplight on the floor of the room
+  const gl = new THREE.Shape(); gl.absellipse(0, -1.1, w * 0.62, 0.55, 0, Math.PI, false);
+  const glimpse = place(new THREE.ShapeGeometry(gl, 8), 0.045);
+  const frame = tube(openingPath(car, grownOpening(door, 0.06), 0.06, 28), 0.12, 28, 5, false);
+  const frameLite = tube(openingPath(car, grownOpening(door, 0.06), 0.06, 10), 0.13, 10, 3, false);
+  const sill = doorThreshold(car, door, 1, 0.5);
+  return { dark, darkLite, glimpse, frame, frameLite, sill };
+}
+/** a sleeve through the wall round the door opening (dark lacquer), so the doorway reads deep */
+function doorReveal(car, door) {
+  const n = 48, outer = openingPath(car, grownOpening(door, 0.01), 0.03, n), inner = openingPath(car, grownOpening(door, 0.01), -WALL - 0.03, n);
+  return gridGeometry(n - 1, 1, (u, v) => { const i = Math.round(u * (n - 1)); return (v < 0.5 ? outer : inner)[i].clone(); }, { flip: true });
+}
+/** a rounded shell sill at the foot of the door arch, half in, half out */
+function doorThreshold(car, door, s = 1, depth = 0.7) {
+  const t0 = car.tAtY(0.05), p = car.S(door.th, t0, 0.05), n = car.N(door.th, t0).setY(0).normalize();
+  const w = door.w + 0.18, g = new THREE.CylinderGeometry(1, 1, 0.09, 24, 1, false, -Math.PI / 2, Math.PI);
+  g.scale(w, 1, depth * Math.min(1.2, s)); g.translate(0, 0.045, 0);
+  g.rotateY(Math.atan2(n.x, n.z)); g.translate(p.x, p.y - 0.05, p.z);
+  return g;
+}
+
 // the door leaf: an arch-shaped shell leaf with ribs, a glowing porthole boss and a knob,
 // in hinge space (hinge at x = 0, leaf toward +x, outside face toward +z)
+// Round 8: the leaf is clad in overlapping iridescent shell scales and has two thin amber slits, so a
+// closed door reads as a chitin door with lamplight behind it, not a blank panel.
 function buildDoorParts(car, op, base) {
   const t = car.tAtY(1.2), c = car.S(op.th, t, -WALL / 2);
   const w = op.w - 0.03, sp = op.spring, top = op.top - 0.03;
@@ -414,14 +495,31 @@ function buildDoorParts(car, op, base) {
   leaf.translate(w, 0, -0.035);
   const trim = [];
   for (const x of [-0.42, 0, 0.42]) {
-    const h = x === 0 ? top - 0.15 : sp + Math.sqrt(Math.max(0, 1 - (x / w) ** 2)) * (top - sp) - 0.2;
+    const h = sp - 0.02; // up to the fanlight
     trim.push(tube([new THREE.Vector3(x + w, 0.12, 0.06), new THREE.Vector3(x + w, h * 0.5, 0.08), new THREE.Vector3(x + w, h, 0.06)], 0.028, 10, 5));
   }
-  const ring = new THREE.TorusGeometry(0.17, 0.035, 6, 20); ring.translate(w, sp + 0.15, 0.06); trim.push(ring);
   const knob = new THREE.SphereGeometry(0.055, 10, 6); knob.translate(2 * w - 0.13, 1.0, 0.09); trim.push(knob);
-  const port = new THREE.CircleGeometry(0.15, 16); port.translate(w, sp + 0.15, 0.075);
+  // overlapping shell scales in rows down the leaf (upper rows sit in front, like roof plates)
+  const R = rng(Math.round(Math.abs(c.x * 13.1 + c.z * 7.7)) + 5), plates = [];
+  const archTop = (x) => sp + Math.sqrt(Math.max(0, 1 - (x / w) ** 2)) * (top - sp);
+  const rowH = 0.3, hw = 0.2, nRows = Math.floor((sp - 0.1) / rowH);
+  for (let r = 0; r <= nRows; r++) {
+    const y0 = sp - 0.02 - r * rowH, off = (r % 2) * hw;
+    for (let x = -w + hw * 0.6 + off; x < w - hw * 0.4; x += hw * 2) {
+      if (y0 > archTop(x) - 0.05 || y0 < 0.14) continue;
+      const z0 = 0.07 + (nRows - r) * 0.006, col = plateColor(R, 0.15 + r * 0.07 + x * 0.2);
+      const g = gridGeometry(5, 4, (u, v) => new THREE.Vector3(x + w + (u - 0.5) * 2 * hw * Math.sqrt(1 - v * v * 0.8), y0 - v * rowH * 1.25,
+        z0 + 0.03 * Math.sin(Math.PI * v) + 0.02 * (1 - (2 * u - 1) ** 2)), { flip: true });
+      plates.push(tint(g, col));
+    }
+  }
+  // a fanlight of amber glass under the arch (lamplight from inside), with three rib spokes, and the porthole
+  const fan = new THREE.Shape(); fan.absellipse(0, sp + 0.04, w * 0.78, (top - sp) * 0.72, 0, Math.PI, false); fan.lineTo(w * 0.78, sp + 0.04);
+  const port = new THREE.ShapeGeometry(fan, 12); port.translate(w, 0, 0.075);
+  trim.push(tube([new THREE.Vector3(0.05, sp + 0.03, 0.08), new THREE.Vector3(2 * w - 0.05, sp + 0.03, 0.08)], 0.035, 6, 5));
+  for (const a of [0.55, 1.5708, 2.6]) trim.push(tube([new THREE.Vector3(w, sp + 0.04, 0.085), new THREE.Vector3(w + Math.cos(a) * w * 0.78, sp + 0.04 + Math.sin(a) * (top - sp) * 0.72, 0.085)], 0.022, 3, 4));
   const dir = car.N(op.th, t); dir.y = 0; dir.normalize();
   const left = new THREE.Vector3(-dir.z, 0, dir.x);
   const pos = new THREE.Vector3(c.x + left.x * w, base, c.z + left.z * w);
-  return { leaf, trim, port, pos, baseYaw: Math.atan2(dir.x, dir.z) };
+  return { leaf, trim, port, plates, pos, baseYaw: Math.atan2(dir.x, dir.z) };
 }

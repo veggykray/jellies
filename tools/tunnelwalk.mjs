@@ -18,8 +18,12 @@ await page.evaluate(async ([ti, back]) => {
   await window.__app.gotoJelly(from);
   const a = back ? t.b : t.a, p = a.jettyStart, d = a.dir;
   window.__app.walk(p.x - d.x * 2, p.z - d.z * 2, Math.atan2(-d.x, -d.z), 0, p.y + 0.5);
-  window.__ft = []; let last = performance.now();
-  const loop = () => { const n = performance.now(); window.__ft.push(n - last); last = n; requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+  window.__ft = []; window.__long = []; let last = performance.now(), progs = window.__app.renderer.info.programs.length;
+  const loop = () => { const n = performance.now(), dt = n - last; window.__ft.push(dt); last = n;
+    // round 8: note every long frame with where you were and whether new shader programs appeared
+    const pr = window.__app.renderer.info.programs.length;
+    if (dt > 45) { const A = window.__app, c = A.camera.position; window.__long.push({ ms: Math.round(dt), newProgs: pr - progs, names: pr > progs ? window.__app.renderer.info.programs.slice(progs - pr).map((x) => x.name + ':' + x.cacheKey.slice(0, 40)) : undefined, jelly: A.activeJelly(), interior: A.activeInterior(), building: A.jellies[A.activeJelly()].interiors.pending?.slot.id, at: [Math.round(c.x), Math.round(c.y), Math.round(c.z)] }); }
+    progs = pr; requestAnimationFrame(loop); }; requestAnimationFrame(loop);
 }, [TI, BACK]);
 await page.waitForFunction(() => window.__app.switching?.() !== true, null, { timeout: 90000 });
 await page.keyboard.down('Shift'); await page.keyboard.down('w');
@@ -40,10 +44,13 @@ for (let i = 0; i < 150; i++) {
   if (swapAt === null && rows.length > 1 && r.jelly !== rows[0].jelly) swapAt = r.s;
   if (i % 5 === 0 || r.s > 0.98) console.log(`${String(Math.round((Date.now() - t0) / 1000)).padStart(3)} s  ` + JSON.stringify(r));
   for (const f of [0.15, 0.5, 0.85]) if (shots < 3 && r.s >= f && shots === [0.15, 0.5, 0.85].indexOf(f)) { await page.screenshot({ path: `${out}/tunnel${TI + 1}${BACK ? '-back' : ''}-${Math.round(f * 100)}.png` }); shots++; }
-  if (r.s >= 0.995 || (r.s < 0 && i > 10)) { if (++arrived > 3) break; }
+  if (r.s >= 0.995 || (r.s < 0 && i > 10)) { if (++arrived > 6) break; }
 }
 await page.keyboard.up('w'); await page.keyboard.up('Shift');
 const last = rows[rows.length - 1];
 console.log(`\nwalk time ${rows.length} s, jellyfish swapped at s=${swapAt}, ended in jelly ${last.jelly + 1}, worst frame ${worstAll} ms, biggest sway ride ${maxRide} m`);
+const longs = await page.evaluate(() => window.__long);
+console.log('shader warm-ups: ' + JSON.stringify(await page.evaluate(() => window.__warmLog)));
+console.log('long frames (> 45 ms): ' + (longs.length ? '\n' + longs.map((l) => '  ' + JSON.stringify(l)).join('\n') : 'none'));
 console.log(logs.join('\n'));
 await browser.close();

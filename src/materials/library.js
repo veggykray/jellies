@@ -62,7 +62,7 @@ export function materials() {
     paving: new THREE.MeshStandardMaterial({ name: 'paving', map: pave.map, normalMap: pave.normal, roughnessMap: pave.orm, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(1.2, 1.2), envMapIntensity: 0.6 }),
     plank: new THREE.MeshStandardMaterial({ name: 'plank', map: plank.map, normalMap: plank.normal, roughness: 0.8, metalness: 0 }),
     // warm amber window glass: glows from inside, still see-through from indoors
-    glass: fakeFilm(new THREE.MeshStandardMaterial({ name: 'amberGlass', color: new THREE.Color(0.9, 0.55, 0.25), emissive: new THREE.Color(1.0, 0.45, 0.12), emissiveIntensity: GLOW.subtle, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false }), 0.6),
+    glass: fakeFilm(new THREE.MeshStandardMaterial({ name: 'amberGlass', color: new THREE.Color(0.5, 0.27, 0.1), emissive: new THREE.Color(1.0, 0.45, 0.12), emissiveIntensity: GLOW.subtle, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false }), 0.6),
     glowWarm: glowMaterial('glowWarm', new THREE.Color(1.0, 0.62, 0.25), 'lamp'),
     glowTeal: glowMaterial('glowTeal', new THREE.Color(0.25, 0.95, 0.85), 'lamp', { scale: 0.85 }),
     glowPink: glowMaterial('glowPink', new THREE.Color(1.0, 0.4, 0.75), 'lamp', { scale: 0.85 }),

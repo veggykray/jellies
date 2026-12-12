@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { makeTownJelly } from './jellyfish.js';
 import { buildPlatform } from './platform.js';
-import { buildDistrict, buildDistrictBuildings, buildDistrictStandIn } from './district.js';
+import { buildDistrictSteps, buildDistrictBuildings, buildDistrictStandIn } from './district.js';
 import { buildStreetsSteps, rampGap } from './streets.js';
 import { buildChitinHouse } from './buildings/chitinHouse.js';
 import { buildChitinInterior } from './buildings/chitinInterior.js';
@@ -61,6 +61,8 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
   const sharedLights = lights || (heroInterior ? heroInterior.lights : []);
   const offset = origin ? pos.clone().sub(origin) : null;
   const interiors = new InteriorManager(group, sharedLights, { offset, home: lightsHome });
+  const warmQueue = []; // round 8: rooms just built, to be drawn once off-screen (uploads them to the GPU early)
+  interiors.onBuilt = (slot) => { if (!slot.hero) warmQueue.push(slot.interior.group); };
   if (house) {
     interiors.add({ id: 'hero', hero: true, center: house.main.center.clone(), range: 26, interior: heroInterior, inside: (p) => house.main.inside(p, 0.1) || house.pod.inside(p, 0.1) });
   }
@@ -98,7 +100,7 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
   };
   const streetSmall = [];
   async function buildTown(fr = frame) {
-    district = buildDistrict(buildings);
+    { const it = buildDistrictSteps(buildings); let r; while (!(r = it.next()).done) await fr(); district = r.value; } // round 8: in slices
     group.add(district.group);
     await fr();
     { // laid in slices, a frame each (round 7: was one ~130 ms frame)
@@ -114,7 +116,7 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
   }
   if (!lazy) { status('Laying the streets…'); await buildTown(); }
 
-  const camLocal = new THREE.Vector3();
+  const camLocal = new THREE.Vector3(), hintLocal = new THREE.Vector3(); let hintSet = false;
   let wasInside = null, wasHero = null, wasFar = null, active = !lazy;
   const showTown = (on) => {
     standIn.visible = !on;
@@ -124,22 +126,41 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
   };
   showTown(active);
   const api = {
-    cfg, group, jelly, platform, house, heroInterior, buildings, standIn, interiors, registerNav,
+    cfg, group, jelly, platform, house, heroInterior, buildings, standIn, interiors, registerNav, warmQueue,
     get district() { return district; }, get streets() { return streets; },
     get active() { return active; }, get townReady() { return !!streets; },
     setTentacleFraction: (f) => jelly.setTentacleFraction(f),
+    /** round 8: every material of the full town and of the rooms built so far, made visible for one compile
+     *  pass (hidden things are skipped by renderer.compile), so their shaders are ready before you arrive */
+    warmShaders(renderer, camera, scene, target = null) {
+      if (!district) return Promise.resolve();
+      const hidden = [];
+      group.traverse((o) => { if (!o.visible && !o.isLight) { hidden.push(o); o.visible = true; } });
+      // compile the whole scene (with this town all showing), so the light setup matches the real frames
+      // (into the same kind of target the frame is drawn into: the composer's buffer is linear, no tone
+      // mapping, so a compile straight to the screen would make the wrong shader variants)
+      const prev = renderer.getRenderTarget(); renderer.setRenderTarget(target);
+      let p; try { p = renderer.compileAsync(scene, camera); } finally { renderer.setRenderTarget(prev); for (const o of hidden) o.visible = false; }
+      return p;
+    },
+    get prewarmed() { return hintSet && !!district && interiors.warmDone(); },
     /** make this the jellyfish you're in (builds its town the first time, over a few frames) */
-    async setActive(on, fr) {
+    async setActive(on, fr, warm = null) {
       if (on === active) return;
       active = on;
-      if (on && !district) { townPromise ||= buildTown(fr); await townPromise; if (!active) { showTown(false); return; } }
+      if (on && !district) {
+        townPromise ||= buildTown(fr); await townPromise; if (!active) { showTown(false); return; }
+        // round 8: upload the new town to the GPU a piece a frame before it is shown (no hitch at the swap)
+        if (warm) for (const o of [...district.group.children, streets.group]) { warm(o); await fr(); }
+      }
       if (!on) interiors.release();
       showTown(on);
     },
     /** returns { inside, shadowsDirty } */
-    update(t, dt, camera, walking) {
+    update(t, dt, camera, walking, arrival = null) {
       if (!active || !streets) return { inside: false, insideChanged: false, shadowsDirty: false }; // not built yet (or a stand-in)
       camLocal.copy(camera.position).sub(pos);
+      const hint = arrival ? hintLocal.copy(arrival).sub(pos) : null; if (hint) hintSet = true;
       let shadowsDirty = false;
       if (house) {
         const dp = house.main.center, doorZ = dp.z + house.main.radiusAt(0, 1.2);
@@ -148,7 +169,7 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
         if (house.doorObj.update(dt)) shadowsDirty = true;
       }
       if (district.update(camLocal, dt)) shadowsDirty = true;
-      if (interiors.update(camLocal, t, dt)) shadowsDirty = true;
+      if (interiors.update(camLocal, t, dt, hint)) shadowsDirty = true;
       const inside = interiors.inside(camLocal);
       const changed = inside !== wasInside; wasInside = inside;
       // inside the hero house you can't see the floor town at all (the platform hides it): skip it

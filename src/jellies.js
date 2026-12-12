@@ -102,8 +102,9 @@ export const JELLY_3 = {
   position: [JELLY_2.position[0] + Math.sin(J3_TH) * J_DIST, JELLY_2.position[1] + J3_RISE, JELLY_2.position[2] + Math.cos(J3_TH) * J_DIST],
   // violet-indigo bell, silver veins
   theme: {
-    bellColor: new THREE.Color(0.72, 0.62, 1.0), bellEmissive: new THREE.Color(0.15, 0.14, 0.24), // pale, so the veins read silver
-    bodyColor: new THREE.Color(0.26, 0.2, 0.42), bodyEmissive: new THREE.Color(0.2, 0.14, 0.45),
+    // round 8: deeper violet-indigo (it read lavender); the veins get their own pale silver tint (the emissive)
+    bellColor: new THREE.Color(0.24, 0.14, 0.85), bellEmissive: new THREE.Color(0.2, 0.2, 0.27), silver: 1, bellOpacity: 0.15,
+    bodyColor: new THREE.Color(0.12, 0.08, 0.32), bodyEmissive: new THREE.Color(0.1, 0.06, 0.36),
     tentColor: new THREE.Color(0.85, 0.82, 1.0),
   },
   hero: false,

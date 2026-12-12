@@ -73,8 +73,10 @@ export function kitMaterials() {
       emissive: new THREE.Color(1.0, 0.52, 0.2), emissiveMap: eggVeinTexture(), emissiveIntensity: GLOW.lamp * 1.15 }), { rim: 0.25, power: 1.2 }),
     // temple wall frescos (round 7): faint silver-violet vein patterns glowing in the shell, at the shared
     // subtle level (dimmed further by the dark base, so they read as patterns, not lamps)
-    fresco: new THREE.MeshStandardMaterial({ name: 'kitFresco', color: new THREE.Color(0.1, 0.07, 0.14), roughness: 0.35, metalness: 0.3, emissive: new THREE.Color(0.2, 0.19, 0.36),
-      emissiveMap: rep(membraneTexture(512), 2, 3), emissiveIntensity: GLOW.subtle, side: THREE.DoubleSide, envMapIntensity: 0.4 }),
+    // round 8: real murals (tide spirals, wave bands, shell fans in an arched border over a faint vein net),
+    // still at the shared subtle level: the colour lives in the texture, the emissive only scales it down
+    fresco: new THREE.MeshStandardMaterial({ name: 'kitFresco', color: new THREE.Color(0.1, 0.07, 0.14), roughness: 0.35, metalness: 0.3, emissive: new THREE.Color(0.62, 0.6, 0.78),
+      emissiveMap: frescoTexture(), emissiveIntensity: GLOW.subtle, side: THREE.DoubleSide, envMapIntensity: 0.4 }),
     stem: new THREE.MeshStandardMaterial({ name: 'plantStem2', color: new THREE.Color(0.12, 0.3, 0.22), roughness: 0.6, emissive: new THREE.Color(0.02, 0.12, 0.1) }),
   };
   return KM;
@@ -107,6 +109,43 @@ function ceilingGlowTexture() {
     }
   }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8;
+  return t;
+}
+
+// a temple mural (round 8): canvas top = top of the fresco (flipY off). Faint vein net behind; a pointed arch
+// border with a bead line; a tide spiral in the middle, wave bands across the foot, scallop-shell fans in the
+// upper corners and little drifting spores. Silver-violet with teal accents.
+function frescoTexture() {
+  const W = 1024, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'), R = rng(311);
+  g.fillStyle = '#05040a'; g.fillRect(0, 0, W, H);
+  // the vein net, very faint
+  g.strokeStyle = 'rgba(120,110,170,0.22)'; g.lineWidth = 1.5;
+  for (let i = 0; i < 70; i++) { let x = R() * W, y = R() * H; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (R() - 0.5) * 90; y += (R() - 0.5) * 60; g.lineTo(x, y); } g.stroke(); }
+  // arch border: a pointed arch inside a frame, with a bead line
+  const arch = (inset) => { g.beginPath(); const l = 40 + inset, r = W - 40 - inset, b = H - 18 - inset, sp = 190 + inset * 0.5, top = 22 + inset;
+    g.moveTo(l, b); g.lineTo(l, sp); g.quadraticCurveTo(l, top + 30, W / 2, top); g.quadraticCurveTo(r, top + 30, r, sp); g.lineTo(r, b); };
+  g.lineWidth = 7; g.strokeStyle = 'rgba(205,200,240,0.85)'; arch(0); g.stroke();
+  g.lineWidth = 2.5; g.strokeStyle = 'rgba(150,230,220,0.6)'; arch(16); g.stroke();
+  for (let i = 0; i < 46; i++) { const t = i / 45, x = lerp(64, W - 64, t), y = H - 40; g.fillStyle = 'rgba(210,205,245,0.7)'; g.beginPath(); g.arc(x, y, 3, 0, TAU); g.fill(); }
+  // wave bands across the foot
+  for (let k = 0; k < 4; k++) { g.beginPath(); g.lineWidth = 3 - k * 0.5; g.strokeStyle = k % 2 ? 'rgba(140,225,215,0.65)' : 'rgba(200,190,245,0.7)';
+    for (let x = 70; x <= W - 70; x += 6) { const y = H - 70 - k * 22 + Math.sin(x * 0.035 + k * 1.3) * 9 + Math.sin(x * 0.011) * 5; x === 70 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); }
+  // curling wave crests on the top band
+  for (let x = 110; x < W - 90; x += 120) { g.beginPath(); g.lineWidth = 2.5; g.strokeStyle = 'rgba(210,205,250,0.75)'; for (let a = 0; a < 5.5; a += 0.15) { const r = 4 + a * 3.2; g.lineTo(x + Math.cos(a + 3.6) * r, H - 140 + Math.sin(a + 3.6) * r * 0.8); } g.stroke(); }
+  // the tide spiral in the middle (logarithmic), with a softer echo
+  for (const [w, c, sc] of [[5, 'rgba(225,220,255,0.9)', 1], [2, 'rgba(140,230,220,0.6)', 1.12]]) {
+    g.beginPath(); g.lineWidth = w; g.strokeStyle = c;
+    for (let a = 0; a < 4.6 * Math.PI; a += 0.04) { const r = 6 * Math.exp(0.2 * a) * sc; g.lineTo(W / 2 + Math.cos(a) * r, 215 + Math.sin(a) * r * 0.8); } g.stroke();
+  }
+  // scallop-shell fans in the upper corners
+  for (const [cx, flip] of [[175, 1], [W - 175, -1]]) {
+    for (let k = 0; k <= 8; k++) { const a = Math.PI * (0.15 + 0.7 * k / 8); g.beginPath(); g.lineWidth = 2.5; g.strokeStyle = 'rgba(205,200,245,0.75)'; g.moveTo(cx, 300); g.lineTo(cx + Math.cos(a) * 85 * flip, 300 - Math.sin(a) * 85); g.stroke(); }
+    g.beginPath(); g.lineWidth = 3; for (let k = 0; k <= 8; k++) { const a = Math.PI * (0.15 + 0.7 * k / 8), a2 = Math.PI * (0.15 + 0.7 * (k + 0.5) / 8); const p = [cx + Math.cos(a) * 85 * flip, 300 - Math.sin(a) * 85], q = [cx + Math.cos(a2) * 98 * flip, 300 - Math.sin(a2) * 98]; k === 0 ? g.moveTo(...p) : g.lineTo(...p); if (k < 8) g.quadraticCurveTo(q[0], q[1], cx + Math.cos(Math.PI * (0.15 + 0.7 * (k + 1) / 8)) * 85 * flip, 300 - Math.sin(Math.PI * (0.15 + 0.7 * (k + 1) / 8)) * 85); } g.stroke();
+  }
+  // drifting spores
+  for (let i = 0; i < 40; i++) { const x = lerp(80, W - 80, R()), y = lerp(70, H - 170, R()); g.fillStyle = `rgba(${R() < 0.5 ? '150,230,220' : '215,210,250'},${0.35 + R() * 0.4})`; g.beginPath(); g.arc(x, y, 1.5 + R() * 3, 0, TAU); g.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8;
   return t;
 }
 

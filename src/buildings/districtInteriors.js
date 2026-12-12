@@ -363,7 +363,7 @@ const ASSEMBLY = {
 const RECIPES2 = {
   /* the great hall: tiers of shell seating in a ring round a glowing pool, the voice lens over it,
      a speaker's dais, tall banners between the windows, a ribbed vault overhead */
-  assembly(k, b) {
+  *assembly(k, b) { // round 8: a generator, yielding between sections (it was one ~76 ms slice)
     const A = ASSEMBLY, R = k.R, base = b.base;
     const wallAt = (th, y) => k.wallR(th, y) - 0.06;
     const aisleTh = (r) => (A.aisle / r);
@@ -377,7 +377,7 @@ const RECIPES2 = {
       const lip = []; for (let i = 0; i <= 120; i++) { const a0 = aisleTh(r0) + 0.01; lip.push(k.P(lerp(a0, Math.PI * 2 - a0, i / 120), r0 + 0.03, h - 0.02)); }
       k.add('rib', tube(lip, 0.045, 240, 6));
     };
-    A.tiers.forEach(([r0, r1, h], i) => ringSlab(r0, r1, h, i % 2 ? 'nacreLight' : 'lacquer'));
+    for (const [i, [r0, r1, h]] of A.tiers.entries()) { ringSlab(r0, r1, h, i % 2 ? 'nacreLight' : 'lacquer'); yield; }
     // the gallery: from the top step to the wall
     { const r0 = A.tiers[A.tiers.length - 1][1], h = A.gallery;
       k.add('floor', gridGeometry(200, 3, (u, v) => { const a = aisleTh(r0) + 0.01, th = lerp(a, Math.PI * 2 - a, u); return k.P(th, lerp(r0, wallAt(th, h + 0.3) + 0.05, v), h); }, { flip: false }));
@@ -388,6 +388,7 @@ const RECIPES2 = {
       k.add('rib', tube(rail, 0.04, 320, 5));
       for (let i = 0; i <= 40; i++) { const a0 = aisleTh(r0) + 0.04, th = lerp(a0, Math.PI * 2 - a0, i / 40); k.add('rib', tube([k.P(th, r0 + 0.12, h), k.P(th, r0 + 0.12, h + 0.62)], 0.03, 2, 4)); }
     }
+    yield;
     // ---- cushions on every step, each tier its own colour
     const cushion = new THREE.SphereGeometry(0.3, 8, 4); cushion.scale(1, 0.24, 0.72); cushion.translate(0, 0.07, 0);
     A.tiers.forEach(([r0, , h], i) => {
@@ -397,6 +398,7 @@ const RECIPES2 = {
     // an aisle runner from the door to the pool
     { const len = k.wallR(0, 0.1) - A.pool - 0.4, g = new THREE.PlaneGeometry(2.0, len, 2, 12); g.rotateX(-Math.PI / 2); g.translate(0, 0.03, -(A.pool + 0.2 + len / 2));
       k.put('gold', g, k.P(0, 0), b.yaw + Math.PI); }
+    yield;
     // ---- the pool: a nacre basin with a glowing surface, and a rolled rim
     const c = k.P(0, 0);
     { const prof = [[A.pool - 0.25, 0.05], [A.pool * 0.6, -0.35], [0, -0.45]].map(([r, y]) => new THREE.Vector2(r, y));
@@ -407,6 +409,7 @@ const RECIPES2 = {
       for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.3; k.glow(c.clone().add(V(Math.sin(a) * 1.6, 0.35, Math.cos(a) * 1.6)), new THREE.Color(0.3, 1.0, 0.85), 0.9, 0.5); }
       k.blockers.push({ x: c.x, z: c.z, r: A.pool + 0.35, y: base });
     }
+    yield;
     // ---- the voice lens hanging over the pool: a great clear lens in a pearl ring, a glowing heart,
     // concentric bronze rings, cables up to the crown
     { const y = 8.6, lc = c.clone().setY(base + y);
@@ -419,6 +422,7 @@ const RECIPES2 = {
       // spokes in the lens
       for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; k.add('lacquerBronze', tube([lc.clone().add(V(Math.sin(a) * 0.45, 0, Math.cos(a) * 0.45)), lc.clone().add(V(Math.sin(a) * 1.72, 0, Math.cos(a) * 1.72))], 0.025, 3, 4)); }
     }
+    yield;
     // ---- the speaker's dais at the back of the pool: a raised half-moon with two steps and a lectern
     { const D = A.dais;
       k.add('lacquer', gridGeometry(40, 2, (u, v) => k.P(Math.PI + lerp(-D.half, D.half, u), lerp(D.r0, D.r1, v), D.h), { flip: false }));
@@ -437,6 +441,7 @@ const RECIPES2 = {
       }
       k.glow(k.P(Math.PI, D.r0 + 0.7, D.h + 1.25), new THREE.Color(1.0, 0.65, 0.35), 0.4, 0.6);
     }
+    yield;
     // ---- banners between the high windows, a ring of sconces along the gallery wall
     const ops = b.openings.filter((o) => o.type === 'round');
     const gaps = ops.map((o) => o.th).sort((x, y) => x - y);
@@ -447,6 +452,7 @@ const RECIPES2 = {
     }
     for (let i = 0; i < 12; i++) { const th = 0.55 + (i / 11) * (Math.PI * 2 - 1.1); sconce(k, th, 1.5, A.gallery); }
     for (const th of [-0.5, 0.5]) sconce(k, th, 2.4, 0);
+    yield;
     // ---- the vault: great meridian ribs from the gallery to the crown, two ring rafters
     const opAt = (th, y) => b.openings.some((op) => { const d = Math.abs(wrapA(th - op.th)) * b.car.radiusAt(op.th, 1.2); return op.type === 'round' ? Math.hypot(d, y - op.y) < op.r + 0.35 : d < op.w + 0.35 && y < op.top + 0.35; });
     for (let j = 0; j < 16; j++) {
@@ -456,6 +462,7 @@ const RECIPES2 = {
       flush();
     }
     for (const y of [11.6, 14.6]) { const ring = []; const t = b.car.tAtY(y); for (let i = 0; i < 96; i++) ring.push(b.car.S((i / 96) * Math.PI * 2, t, -0.32)); k.add('ribDark', tube(ring, 0.16, 192, 8, true)); }
+    yield;
     // ---- clusters of lamp pods hanging over the tiers
     for (let i = 0; i < 5; i++) { const th = 0.9 + i * 1.12; podCluster(k, k.P(th, 8.6, 7.2), { n: 4, drop: 1.6, spread: 0.6 }); }
     // ---- planters and urns at the aisle mouth, a few scroll stands on the gallery
@@ -606,7 +613,7 @@ function alcove(k, th, level) {
   const arch = []; for (let i = 0; i <= 20; i++) { const a = (i / 20) * Math.PI, x = Math.cos(a) * 0.55, y = Math.sin(a) ** 0.7 * 1.9; arch.push(car.S(th + x / ro, car.tAtY(level + 0.05 + y), -WALL - 0.04)); }
   k.add('rib', tube(arch, 0.06, 40, 6));
   // the niche's back: a darker inlay of fresco
-  k.add('fresco', gridGeometry(8, 8, (u, v) => { const x = (u - 0.5) * 1.0, top = Math.sqrt(Math.max(0, 1 - (2 * x / 1.1) ** 2)) ** 0.7 * 1.85; return car.S(th + x / ro, car.tAtY(level + 0.05 + v * top), -WALL - 0.03); }, { flip: false }));
+  k.add('fresco', gridGeometry(8, 8, (u, v) => { const x = (u - 0.5) * 1.0, top = Math.sqrt(Math.max(0, 1 - (2 * x / 1.1) ** 2)) ** 0.7 * 1.85; return car.S(th + x / ro, car.tAtY(level + 0.05 + (1 - v) * top), -WALL - 0.03); }, { flip: false }));
   const p = k.P(th, ro - 0.32, level);
   k.add('lacquer', new THREE.CylinderGeometry(0.2, 0.24, 0.55, 14).translate(p.x, p.y + 0.275, p.z));
   // the figure: a stack of smooth pearl forms (a little tide spirit)

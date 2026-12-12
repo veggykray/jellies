@@ -31,7 +31,7 @@ export const jellyTime = { value: 0 };
 
 // holes: up to two round doorways cut through the membrane (tunnel entrances), as vec4(x, y, z, radius)
 // in the mesh's own space; radius 0 = no hole
-export function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, repeat = [18, 5], side = THREE.FrontSide, breath = 0.004, vein = 2.5, net = false, glow = 0, height = 49, holes = null }) {
+export function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, repeat = [18, 5], side = THREE.FrontSide, breath = 0.004, vein = 2.5, net = false, glow = 0, height = 49, holes = null, silver = 0 }) {
   const tex = (net ? bellNetTexture(512) : membraneTexture(512)).clone(); tex.repeat.set(...repeat); tex.needsUpdate = true;
   const m = new THREE.MeshPhysicalMaterial({
     name: 'membrane', color, roughness: 0.08, metalness: 0, transparent: true, opacity, depthWrite: false, side,
@@ -40,13 +40,13 @@ export function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, 
   });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = jellyTime; sh.uniforms.uBreath = { value: breath }; sh.uniforms.uFres = { value: fres }; sh.uniforms.uVein = { value: vein };
-    sh.uniforms.uGlow = { value: glow }; sh.uniforms.uH = { value: height };
+    sh.uniforms.uGlow = { value: glow }; sh.uniforms.uH = { value: height }; sh.uniforms.uSilver = { value: silver };
     sh.uniforms.uHoles = m.userData.holes;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uBreath; varying float vH; varying float vAz; varying vec3 vLocal;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz *= 1.0 + uBreath * sin(uTime * 0.7 - position.y * 0.06);\nvH = position.y; vAz = atan(position.x, position.z); vLocal = position;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uFres; uniform float uVein; uniform float uGlow; uniform float uH; uniform float uTime; varying float vH; varying float vAz; varying vec3 vLocal; uniform vec4 uHoles[2];')
+      .replace('#include <common>', '#include <common>\nuniform float uFres; uniform float uVein; uniform float uGlow; uniform float uH; uniform float uTime; uniform float uSilver; varying float vH; varying float vAz; varying vec3 vLocal; uniform vec4 uHoles[2];')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         for (int i = 0; i < 2; i++) { float hd = distance(vLocal, uHoles[i].xyz); if (hd < uHoles[i].w) discard; }`)
       .replace('#include <opaque_fragment>', /* glsl */`
@@ -61,6 +61,9 @@ export function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, 
         vec3 pearl = mix(vec3(1.0, 0.72, 0.38), vec3(1.0, 0.5, 0.78), smoothstep(0.1, 0.8, h));
         pearl = mix(pearl, vec3(0.75, 0.85, 1.0), 0.25 * (0.5 + 0.5 * sin(vAz * 5.0 - h * 7.0 + uTime * 0.2)));
         pearl = mix(pearl, pearl * diffuse * 1.35, uGlow > 0.7 ? 0.9 : 0.55);
+        // a 'silver' bell (round 8, the temple): veins cool silver, the film between them tinted by the bell colour
+        pearl = mix(pearl, vec3(0.78, 0.8, 0.95), uSilver);
+        outgoingLight = mix(outgoingLight, outgoingLight * diffuse * 1.6, uSilver * (1.0 - vn) * 0.6);
         outgoingLight += pearl * uGlow * (vn * 0.75 + 0.14 + 0.35 * smoothstep(0.75, 1.0, h));
         diffuseColor.a = clamp(diffuseColor.a * (1.0 + vn * uVein) + fr * uFres + uGlow * vn * 0.12, 0.0, 0.9);
         #include <opaque_fragment>`);
@@ -206,7 +209,7 @@ export function makeJellyfish(o) {
 
   // bell: two passes (inside faces first, then outside) so the glassy layers sort cleanly
   const bellGeo = lathe(BELL, s, segs);
-  const mk = (side) => membraneMaterial({ color: o.bellColor, emissive: o.bellEmissive, opacity: o.bellOpacity ?? 0.06, fres: o.fres ?? 0.5, side, breath: o.breath ?? 0.004, repeat: o.veinRepeat || [24, 4], net: o.net ?? false, glow: o.glow ?? 0, vein: o.vein ?? 2.5, height: 49 * s });
+  const mk = (side) => membraneMaterial({ color: o.bellColor, emissive: o.bellEmissive, opacity: o.bellOpacity ?? 0.06, fres: o.fres ?? 0.5, side, breath: o.breath ?? 0.004, repeat: o.veinRepeat || [24, 4], net: o.net ?? false, glow: o.glow ?? 0, vein: o.vein ?? 2.5, height: 49 * s, silver: o.silver ?? 0 });
   const bellIn = new THREE.Mesh(bellGeo, mk(THREE.BackSide)); bellIn.renderOrder = 1; bellIn.name = 'bellInside';
   const bellOut = new THREE.Mesh(bellGeo, mk(THREE.FrontSide)); bellOut.renderOrder = 5; bellOut.name = 'bellOutside';
   group.add(bellIn, bellOut);
@@ -251,7 +254,7 @@ export function makeJellyfish(o) {
       const a0 = (k / n) * TAU, da = TAU / n;
       lap.push(gridLappet(a0, da, s));
     }
-    const lapMat = membraneMaterial({ color: o.bellColor, emissive: o.bellEmissive.clone().multiplyScalar(1.5), opacity: 0.22, fres: 0.6, side: THREE.DoubleSide, breath: 0, repeat: [n / 2, 1], net: true, glow: (o.glow ?? 0) * 1.3, vein: 2.5, height: 49 * s });
+    const lapMat = membraneMaterial({ color: o.bellColor, emissive: o.bellEmissive.clone().multiplyScalar(1.5), opacity: 0.22, fres: 0.6, side: THREE.DoubleSide, breath: 0, repeat: [n / 2, 1], net: true, glow: (o.glow ?? 0) * 1.3, vein: 2.5, height: 49 * s, silver: o.silver ?? 0 });
     const lappets = new THREE.Mesh(mergeG(lap), lapMat); lappets.renderOrder = 3; lappets.name = 'lappets';
     group.add(lappets);
   }
