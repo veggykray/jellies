@@ -6,8 +6,9 @@ Round 4 turned one jellyfish and its town into a single reusable unit:
 buildJelly({ id, seed, position, theme, buildings, ramp, ring, hero })   // src/jelly.js
 ```
 
-The scene is a list of these (`src/jellies.js`). Today the list has one entry, **The Chitin Quarter**
-(the residential jelly). Everything below adds more entries to that list, plus the tunnels that join them.
+The scene is a list of these (`src/jellies.js`). Since round 7 the list has three entries (the Chitin
+Quarter, the Assembly Bell and the Temple of the Tide), joined by two long tunnels. Everything below adds
+more entries to that list, plus the tunnels that join them.
 
 ## The jellies
 
@@ -19,26 +20,29 @@ props come out different), and its own set of buildings built from the shared ki
 |---|---|---|---|---|
 | 1 | **The Chitin Quarter** (done) | homes, towers, workshop, kitchen, trading hall | pink-gold bell, amber body | (built) |
 | 2 | **The Assembly Bell** (done, round 6) | one huge domed meeting hall in tiered shell seating round a central glowing pool, plus a speaker's spire and two antechambers | deep teal bell, pearl ribs | big-span hall shell (ribbed vault), tiered seating ring, a "voice" lens over the pool |
-| 3 | **The Temple of the Tide** | a tall spiral temple, shrine pods round a reflecting basin, a processional path winding up the bell wall | violet-indigo bell, silver veins | spiral ramp kit (reuse the tower stair maths at large scale), altar, hanging censers, wall frescos as glowing vein patterns |
+| 3 | **The Temple of the Tide** (done, round 7) | a tall spiral temple, shrine pods round a reflecting basin, a processional path winding up the bell wall | violet-indigo bell, silver veins | spiral ramp kit (reuse the tower stair maths at large scale), altar, hanging censers, wall frescos as glowing vein patterns |
 | 4 | **The Playground Bell** | soft play structures: bouncy membrane trampolines, slide tubes, swing pods, a climbing ribcage | candy pink / mint bell | translucent tube slides (reuse tentacle shader), springy pads with a wobble shader, swinging pods (shader sway, no physics) |
 | 5 | **The Drift Bazaar** (idea) | a market of stalls under canopy plates, hanging goods, a central food court | saffron / bronze bell | stall kit (counter + canopy + hanging goods, from the trading hall pieces), awnings, crowds of crates |
 | 6 | **The Hatchery Garden** (idea) | glowing gardens, egg-pod nurseries, little skyray hatchlings | jade / lime bell | glow-plant beds (instanced), egg pods with soft inner light, little flying creatures |
 | 7 | **The Lantern Library** (idea) | shelves spiralling up a tall hollow tower, reading pods, scroll lifts | warm amber bell | tall-tower interior with several floors, shelf walls (instanced books/scrolls), lift baskets |
 | 8 | **The Steam Baths** (idea) | warm pools in shell basins, steam, changing pods | cool aqua bell | water material (reuse `water` from the kit), soft particle steam, tiled pool shells |
 
-Order suggestion: Assembly (done), Temple, Playground first (the three Steve named), then Bazaar, Hatchery, Library, Baths.
+Order suggestion: Assembly (done), Temple (done), **Playground next (jelly 4)**, then Bazaar, Hatchery, Library, Baths.
 
-## Walkable tunnels between jellies (done, round 6: `src/tunnel.js`)
+## Walkable tunnels between jellies (done, round 6; long see-through tunnels in round 7: `src/tunnel.js`)
 
 The jellies hang near each other and are joined by **organic tunnels**: translucent, veined, softly
 glowing tubes that sag and sway a little, like the connecting tissue between two jellyfish.
 
-- **Shape**: a Catmull-Rom curve from a doorway in one bell to a doorway in the next, with a gentle sag.
-  The floor is a flat paved strip inside the tube (walkable, same `NavWorld` surface approach as the ramp).
+- **Shape**: a Catmull-Rom curve from a doorway in one bell to a doorway in the next, with a sag and a
+  sideways bend (`sag`, `bend` in the `TUNNELS` entry). Since round 7 the jellies are ~420 m apart, so each
+  tunnel is ~330 m of tube (a minute's run). The floor is the same see-through membrane as the walls, its
+  bottom flattened into a walkable strip.
 - **Look**: the bell membrane material (veins, fresnel rim, iridescent highlights) on a tube with ribbed
   hoops every couple of metres, glow beads along the floor edges, and little tendrils hanging off underneath.
-- **Sway**: done in the vertex shader (like the tentacles), with the floor sway kept tiny (a few cm) so
-  walking stays steady; the walk camera follows the floor height.
+- **Sway**: done in the vertex shader (like the tentacles). Since round 7 the whole tube, floor included,
+  sways clearly but gently (up to ~1.5 m in the middle, nothing at the doors). The same formula runs on the
+  CPU (`swayAt` / `rideAt`), so the walking camera rides the floor exactly.
 - **Entrances**: an iris-like sphincter door in the bell wall that opens as you approach (same door logic
   as the district doors).
 
@@ -70,18 +74,28 @@ The rule that worked for round 4 scales up: **only what you're near is detailed.
 So with 6 jellies: about 170 + 5 × 8 + 2 tunnels × 6 ≈ 222 calls, and about 1.1 M + 0.3 M + 0.08 M ≈ 1.5 M
 triangles, the very top of the budget, so stand-ins should aim lower than 60 k where possible.
 
-## Before adding jelly 3 (from round 6)
+## Before adding jelly 4 (from round 7)
 
-- Trim the stand-in (128 k triangles, guide 60 k): fewer plate rows and a coarser shell at the far level.
-- Merge the tunnel's hoops, rails and beads into one mesh (12 calls now, guide 6).
-- Build rooms in slices over several frames, so arriving on a plaza doesn't cause small hitches.
+Jelly 4 should be **the Playground Bell** (candy pink / mint): bouncy membrane trampolines, slide tubes
+(reuse the tunnel's sway shader), swing pods and a climbing ribcage.
+
+- **Where**: the TUNNELS doors already used per bell are limited to two holes each (`uHoles` in
+  `membraneMaterial`). Jelly 1 and jelly 3 each have one free; jelly 2 is full. Hang jelly 4 off jelly 3
+  (or jelly 1) about 420 m out, in a new direction, so the flock keeps bending rather than lining up.
+- **Budget room**: with three jellies the busiest views are ~200 calls / ~1.45 M triangles (Medium). Each new
+  stand-in is ~10 k triangles / 5 calls and each tunnel ~39 k / 5 calls, so jelly 4 fits, but the
+  hero-house "front" view (201 calls, 1.45 M) is close to the top. If it creeps over, trim the hero
+  jelly's far-level plates first or hide stand-ins that are behind the camera's view of the bell.
+- **First visit**: there's still one ~0.2 s frame about 10 m after stepping off a tunnel into a jellyfish
+  you haven't visited (first-time shader set-up for its buildings). Pre-compiling the new town's
+  materials while you're in the tunnel (`renderer.compileAsync`) would remove it.
 - A new jelly needs: an entry in `JELLIES` in `src/jellies.js` (theme, seed, position, buildings, spawn), a
-  `TUNNELS` entry joining it to a neighbour, room recipes for any new building functions, and a key/button
-  (added automatically from the list).
+  `TUNNELS` entry joining it to a neighbour (with its own `sag` / `bend` / sway), room recipes for any new
+  building functions (recipes can be generators: `yield` between pieces so they build in slices), a theme in
+  `roomDressing.js`, views in `main.js`, and a key/button (added automatically from the list).
 
 ## Smaller next steps for the Chitin Quarter
 
-- Build interiors in small slices over several frames (today each takes 0.1–0.35 s in one go, which can cause a small hitch when you first approach a building).
 - More life on the floor: little skyrays perching on the rookery, moving lamp glows, a few residents (simple animated figures) later.
 - Name signs or glowing glyphs above each door.
-- The three halls' far level is 16 k triangles, a touch over the 15 k guide: trim the plate rims.
+- (Done in round 7: rooms build in slices, the halls' far level is under 15 k, the stand-ins are ~10–13 k.)

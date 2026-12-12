@@ -17,6 +17,12 @@ export const JETTY_R0 = 35.5; // tunnel jetties start this far from the middle o
 const pol = (th, r, y = 0) => new THREE.Vector3(Math.sin(th) * r, y, Math.cos(th) * r);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
+// the reflecting basin's water: dark and glassy, mirroring the golden sky (shared, made once)
+let POOL = null;
+function poolMaterial() {
+  return POOL ||= new THREE.MeshPhysicalMaterial({ name: 'basinWater', color: new THREE.Color(0.05, 0.04, 0.1), roughness: 0.04, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.5, iridescence: 0.5, iridescenceIOR: 1.25, iridescenceThicknessRange: [200, 500] });
+}
+
 /** the angular half-width of the gap the ramp needs in the platform balustrade */
 export const rampGap = (ramp) => ({ th: ramp.th0, half: (RAMP_HALF + 0.35) / MAIN_R(ramp.th0) });
 
@@ -25,7 +31,11 @@ export const rampGap = (ramp) => ({ th: ramp.th0, half: (RAMP_HALF + 0.35) / MAI
  * plaza: { r } (a paved plaza from the middle out to r) or null;  exits: angles where a paved path runs
  * out to a tunnel jetty at the bell wall
  */
-export function buildStreets({ ramp = null, ring = null, plaza = null, exits = [], buildings, seed = 7 }) {
+export function buildStreets(opts) { const it = buildStreetsSteps(opts); let r; while (!(r = it.next()).done); return r.value; }
+
+/** the same in slices (round 7): yields between pieces of work, so a town's streets can be laid over
+ *  several frames when you first arrive in a jellyfish (instead of one ~130 ms hitch) */
+export function* buildStreetsSteps({ ramp = null, ring = null, plaza = null, exits = [], buildings, seed = 7 }) {
   const M = materials(), R = rng(seed);
   const group = new THREE.Group(); group.name = 'streets';
   const bag = newBag();
@@ -109,6 +119,7 @@ export function buildStreets({ ramp = null, ring = null, plaza = null, exits = [
     return yAt(samples[bu].u);
   };
   rampOut = { rampCurve: curve, rampYAt: yAt, rampTop: frame(uVis + 0.03).p, rampFoot: frame(1).p };
+  yield;
   }
 
   /* ================================================================ the ring street, or a plaza */
@@ -121,10 +132,76 @@ export function buildStreets({ ramp = null, ring = null, plaza = null, exits = [
   if (plaza) {
     // a round plaza: paving from under the middle building out to the edge, with a ring of inlaid
     // glowing studs, planters of glow plants and seed pods, and lamps round the rim
-    const r0 = 8;
+    const r0 = plaza.basin ? plaza.basin.r1 + 0.55 : 8;
     const pg = gridGeometry(200, 8, (u, v) => { const th = u * TAU, r = lerp(r0, RR, v); return pol(th, r, floorAt(r) + 0.035); }, { closeU: true });
     planarUV(pg, 2.6); pave.push(pg);
     for (const rs of [RR - 2.2]) for (let i = 0; i < 64; i++) { const th = (i / 64) * TAU, q = pol(th, rs, floorAt(rs) + 0.05); const st = new THREE.SphereGeometry(0.07, 8, 5); st.scale(1, 0.5, 1); st.translate(q.x, q.y, q.z); beadsPlaza.push(st); }
+  }
+
+  /* ================================================================ the reflecting basin (jelly 3) */
+  // a sunken ring of still, mirror-dark water round the middle building, between a paved walk round its
+  // plinth (r < r0) and the plaza (r > r1): a causeway crosses it to the door, stepping stones elsewhere
+  const B = plaza?.basin;
+  let basinSurface = null;
+  if (B) {
+    const W = poolMaterial(), wy = Math.max(floorAt(B.r0), floorAt(B.r1)) + 0.28; // a raised pool (the floor membrane is under it)
+    const ring = gridGeometry(200, 6, (u, v) => pol(u * TAU, lerp(B.r0, B.r1, v), wy), { closeU: true });
+    const water = new THREE.Mesh(ring, W); water.receiveShadow = true; water.name = 'basinWater'; group.add(water);
+    pave.push(gridGeometry(160, 3, (u, v) => { const r = lerp(6.9, B.r0, v); return pol(u * TAU, r, floorAt(r) + 0.035); }, { closeU: true }));
+    // the basin's walls and floor (dark nacre), and rolled rims at both edges
+    const walls = [];
+    for (const r of [B.r0, B.r1]) walls.push(gridGeometry(200, 2, (u, v) => pol(u * TAU, r + (r === B.r0 ? -0.12 : 0.12) * v, lerp(wy + 0.1, floorAt(r) - 0.05, v)), { closeU: true, flip: r === B.r0 }));
+    const wm = new THREE.Mesh(merge(walls), M.body); wm.receiveShadow = true; group.add(wm);
+    const cw = B.causeway, CH = 1.7;
+    for (const r of [B.r0, B.r1]) {
+      let run = []; const flush = () => { if (run.length > 3) ribs.push(tube(run, 0.11, run.length * 2, 6)); run = []; };
+      for (let i = 0; i <= 240; i++) { const th = (i / 240) * TAU; if (Math.abs(wrap(th - cw)) * r < CH + 0.1) { flush(); continue; } run.push(pol(th, r, wy + 0.1)); }
+      flush();
+    }
+    // the causeway: a gently arched paved deck on a nacre beam, glowing bead kerbs, a low rail each side
+    // ramps up from the paving at both ends (1.6 m long), a gentle arch over the water
+    const RA = 1.6, cA = B.r1 + RA, cB = B.r0 - RA;
+    const cy = (r) => { const f = clamp((cA - r) / (cA - cB), 0, 1), top = wy + 0.2 + 0.2 * Math.sin(Math.PI * f);
+      const up = smoothstep(cA, B.r1, r) * smoothstep(cB, B.r0, r); return lerp(floorAt(r) + 0.045, top, up); };
+    const cAt = (r, x, dy = 0) => pol(cw, r, cy(r) + dy).addScaledVector(pol(cw + Math.PI / 2, 1), x);
+    const deck = gridGeometry(4, 48, (a, v) => cAt(lerp(cA, cB, v), (a - 0.5) * 2 * CH), { flip: true }); planarUV(deck, 2.6); pave.push(deck);
+    const beam = gridGeometry(6, 48, (a, v) => { const r = lerp(cA, cB, v), x = Math.cos(a * Math.PI) * CH * 1.02; return cAt(r, x, -Math.sin(a * Math.PI) * 0.6 - 0.02); });
+    group.add(new THREE.Mesh(beam, M.nacre));
+    for (const sd of [-1, 1]) {
+      const st = []; for (let i = 0; i <= 18; i++) { const r = lerp(B.r1 + 0.1, B.r0 - 0.1, i / 18); st.push({ p: cAt(r, sd * (CH - 0.12)), o: pol(cw + Math.PI / 2, sd) }); }
+      balustrade(bag, st, R, { height: 0.75, postEvery: 6 });
+      for (let i = 1; i < 14; i++) { const q = cAt(lerp(B.r1, B.r0, i / 14), sd * (CH - 0.35), 0.03); const g = new THREE.SphereGeometry(0.06, 8, 6); g.scale(1, 0.7, 1); g.translate(q.x, q.y, q.z); beadsPlaza.push(g); }
+    }
+    // stepping stones: three rows of shell discs across the water, a little higgledy-piggledy
+    const stones = [];
+    for (const off of [Math.PI, Math.PI - 1.75, Math.PI + 1.75]) {
+      const th0 = cw + off, n = 6;
+      for (let i = 0; i < n; i++) {
+        const r = lerp(B.r0 + 0.85, B.r1 - 0.85, i / (n - 1)), th = th0 + (R() - 0.5) * 0.04 + Math.sin(i * 1.7) * 0.025, rad = 0.55 + R() * 0.12;
+        const p = pol(th, r, wy + 0.14);
+        const g = new THREE.CylinderGeometry(rad, rad * 1.1, 0.34, 18); g.translate(p.x, wy - 0.03, p.z); planarUV(g, 2.6); pave.push(g);
+        const lip = new THREE.TorusGeometry(rad, 0.045, 5, 20); lip.rotateX(Math.PI / 2); lip.translate(p.x, wy + 0.13, p.z); ribs.push(lip);
+        stones.push({ x: p.x, z: p.z, r: rad + 0.08, y: wy + 0.14 });
+      }
+    }
+    // a few glowing tide-lilies drifting on the water (subtle level, part of the bead mesh)
+    for (let i = 0; i < 22; i++) {
+      const th = R() * TAU, r = lerp(B.r0 + 0.6, B.r1 - 0.6, R());
+      if (Math.abs(wrap(th - cw)) * r < CH + 0.6 || stones.some((st) => Math.hypot(st.x - Math.sin(th) * r, st.z - Math.cos(th) * r) < 1.1)) continue;
+      const p = pol(th, r, wy + 0.02), pad = new THREE.CircleGeometry(0.32 + R() * 0.15, 10); pad.rotateX(-Math.PI / 2); pad.translate(p.x, p.y, p.z);
+      ribs.push(pad);
+      const bud = new THREE.SphereGeometry(0.07, 8, 6); bud.translate(p.x, p.y + 0.06, p.z); beadsPlaza.push(bud);
+    }
+    basinSurface = (x, z) => {
+      const d = Math.hypot(x, z);
+      const th = Math.atan2(x, z), onC = Math.abs(wrap(th - cw)) * d < CH - 0.25;
+      if (onC && d > cB && d < cA) return cy(d); // the causeway and its end ramps
+      if (d < B.r0 - 0.05 || d > B.r1 + 0.05) return undefined; // not over the water: the floor decides
+      if (Math.abs(wrap(th - cw)) * d < CH - 0.25) return cy(d);
+      for (const st of stones) if ((x - st.x) ** 2 + (z - st.z) ** 2 < st.r * st.r) return st.y;
+      return null; // water
+    };
+    yield;
   }
 
   /* ================================================================ paths to every door */
@@ -164,6 +241,7 @@ export function buildStreets({ ramp = null, ring = null, plaza = null, exits = [
       group.add(glowPlant(new THREE.Vector3(cp.x, cy, cp.z), R, M, 1.1));
       blockers.push({ x: cp.x, z: cp.z, r: 0.5, y: cy });
     }
+    if (buildings.indexOf(b) % 4 === 3) yield;
   }
   /* ================================================================ paths out to the tunnel jetties */
   const exitSpurs = [];
@@ -177,9 +255,17 @@ export function buildStreets({ ramp = null, ring = null, plaza = null, exits = [
       const q = at(k / 16).addScaledVector(pol(th + Math.PI / 2, 1), sd * (HW + 0.12));
       const s2 = new THREE.SphereGeometry(0.06, 8, 6); s2.scale(1, 0.7, 1); s2.translate(q.x, q.y + 0.02, q.z); beads.push(s2);
     }
-    for (const sd of [-1, 1]) { const q = at(0.5).addScaledVector(pol(th + Math.PI / 2, 1), sd * (HW + 0.9)); lamp(q.x, q.z, th + Math.PI / 2 * (sd > 0 ? -1 : 1), 3.0, floorAt(Math.hypot(q.x, q.z))); }
+    if (plaza?.processional) {
+      // the processional way: railings both sides, and lamps in pairs all along
+      for (const sd of [-1, 1]) {
+        const st = []; for (let i = 0; i <= 16; i++) st.push({ p: at(lerp(0.1, 0.97, i / 16)).addScaledVector(pol(th + Math.PI / 2, 1), sd * (HW + 0.35)), o: pol(th + Math.PI / 2, sd) });
+        balustrade(bag, st, R, { height: 0.95, postEvery: 4 });
+      }
+      for (const f of [0.22, 0.55, 0.88]) for (const sd of [-1, 1]) { const q = at(f).addScaledVector(pol(th + Math.PI / 2, 1), sd * (HW + 1.0)); lamp(q.x, q.z, th + Math.PI / 2 * (sd > 0 ? -1 : 1), 3.3, floorAt(Math.hypot(q.x, q.z))); }
+    } else for (const sd of [-1, 1]) { const q = at(0.5).addScaledVector(pol(th + Math.PI / 2, 1), sd * (HW + 0.9)); lamp(q.x, q.z, th + Math.PI / 2 * (sd > 0 ? -1 : 1), 3.0, floorAt(Math.hypot(q.x, q.z))); }
   }
   spurAngles.push(...exitSpurs);
+  yield;
 
   const paveMesh = new THREE.Mesh(merge(pave), M.paving); paveMesh.receiveShadow = true; paveMesh.name = 'streetPaving';
   group.add(paveMesh, new THREE.Mesh(merge([...beads, ...beadsPlaza]), M.glowTeal));
@@ -211,9 +297,12 @@ export function buildStreets({ ramp = null, ring = null, plaza = null, exits = [
     blockers.push({ x: p.x, z: p.z, r: 0.9, y });
   }
 
+  yield;
   group.add(new THREE.Mesh(merge(ribs), M.rib));
+  yield;
   group.add(bagMeshes(bag, 'streetProps'));
   group.add(glows);
+  yield;
   bakeStatic(group, { name: 'streets' });
 
   function lamp(x, z, rotY, h, ground) {
@@ -225,7 +314,10 @@ export function buildStreets({ ramp = null, ring = null, plaza = null, exits = [
 
   /* ================================================================ walking */
   const rMin = ramp ? 17.5 : 0; // under the platform the floor is out of reach
-  const floorSurface = (x, z) => { const d = Math.hypot(x, z); return d > rMin && d < 41 ? floorAt(d) : null; };
+  const floorSurface = (x, z) => {
+    if (basinSurface) { const h = basinSurface(x, z); if (h !== undefined) return h; }
+    const d = Math.hypot(x, z); return d > rMin && d < 41 ? floorAt(d) : null;
+  };
   const blocked = (x, z, g) => {
     for (const b of blockers) if (Math.abs(g - b.y) < 1.2 && (x - b.x) ** 2 + (z - b.z) ** 2 < b.r * b.r) return true;
     return false;

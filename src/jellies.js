@@ -45,7 +45,10 @@ export const JELLY_1 = {
 // The tunnel leaves jelly 1 at angle TUNNEL_TH (between the Hermit's Shell and the side platform) and
 // jelly 2 sits straight out along that line, so its tunnel door faces back the other way.
 const TUNNEL_TH = 0.75;
-const J2_DIST = 140, J2_RISE = 6;
+// Round 7: the jellies hang ~420 m apart (was 140 m), so each tunnel is a long walk over the clouds
+// (about 330 m of swaying tube: roughly a minute at a run).
+export const J_DIST = 420;
+const J2_DIST = J_DIST, J2_RISE = 6;
 const T2 = TUNNEL_TH + Math.PI; // in jelly 2, the angle of its tunnel door
 const ASSEMBLY_BUILDINGS = [
   // the great hall in the middle, its door facing the tunnel (a building at d = 0 faces th + PI)
@@ -77,10 +80,47 @@ export const JELLY_2 = {
   spawn: { th: T2, d: 21 },                     // where key 2 drops you: on the plaza, facing the hall
 };
 
-export const JELLIES = [JELLY_1, JELLY_2];
+/* ------------------------------------------------------------------ jelly 3: The Temple of the Tide (round 7) */
+// Tunnel 2 leaves jelly 2 at angle J3_TH (in the gap between the Council Pod and the Scribes' Room), so the
+// three jellies make a bend rather than a line. Jelly 3 hangs the same ~420 m on, and 14 m higher.
+const J3_TH = -0.355, J3_RISE = 14;
+const T3 = J3_TH + Math.PI; // in jelly 3, the angle of its tunnel door
+const TEMPLE_BUILDINGS = [
+  // the Spiral Temple in the middle of the basin, its door facing the tunnel (and the causeway)
+  { id: 'temple', name: 'The Spiral Temple', type: 'tower', shape: 'temple', fn: 'temple', th: T3 - Math.PI, d: 0, s: 1, seed: 301 },
+  { id: 'offering', name: 'The Offering Shrine', type: 'dome', fn: 'offering', th: T3 + 0.85, d: 30, s: 1.05, seed: 302 },
+  { id: 'bellringer', name: "The Bell-Ringer's Pod", type: 'tower', fn: 'bellringer', th: T3 - 0.85, d: 29.5, s: 1.15, seed: 303 },
+  { id: 'pilgrims', name: "The Pilgrims' Rest", type: 'hall', fn: 'pilgrims', th: T3 + 1.75, d: 31, s: 0.95, seed: 304 },
+  { id: 'censers', name: 'The Censer Store', type: 'dome', fn: 'censers', th: T3 - 1.75, d: 30, s: 0.9, seed: 305 },
+  { id: 'tidewatch', name: "The Tide-Watcher's Hut", type: 'tower', fn: 'tidewatch', th: T3 + Math.PI, d: 30, s: 1.0, seed: 306 },
+];
+
+export const JELLY_3 = {
+  id: 'temple',
+  name: 'The Temple of the Tide',
+  seed: 3,
+  position: [JELLY_2.position[0] + Math.sin(J3_TH) * J_DIST, JELLY_2.position[1] + J3_RISE, JELLY_2.position[2] + Math.cos(J3_TH) * J_DIST],
+  // violet-indigo bell, silver veins
+  theme: {
+    bellColor: new THREE.Color(0.72, 0.62, 1.0), bellEmissive: new THREE.Color(0.15, 0.14, 0.24), // pale, so the veins read silver
+    bodyColor: new THREE.Color(0.26, 0.2, 0.42), bodyEmissive: new THREE.Color(0.2, 0.14, 0.45),
+    tentColor: new THREE.Color(0.85, 0.82, 1.0),
+  },
+  hero: false,
+  ring: null,
+  // the reflecting basin round the temple: water from r0 to r1, a causeway to the temple door, stepping stones
+  plaza: { r: 22.5, basin: { r0: 9.6, r1: 17.2, causeway: T3 }, processional: true },
+  buildings: TEMPLE_BUILDINGS,
+  spawn: { th: T3, d: 20.5 },                   // where key 3 drops you: at the head of the causeway, facing the temple
+};
+
+export const JELLIES = [JELLY_1, JELLY_2, JELLY_3];
 
 /* ------------------------------------------------------------------ tunnels */
 // from: [jelly index, angle of the doorway in that jelly]; the tunnel finds the doorways itself
 export const TUNNELS = [
-  { id: 'j1-j2', from: [0, TUNNEL_TH], to: [1, T2], seed: 61 },
+  // opts go to buildTunnel: bend = sideways curve (fraction of the span), sag in metres (default ~3% of the span)
+  { id: 'j1-j2', name: 'Tunnel 1', from: [0, TUNNEL_TH], to: [1, T2], seed: 61, opts: { bend: 0.035 } },
+  // tunnel 2 climbs 14 m, sags deeper and bends the other way, with its own violet-teal colouring
+  { id: 'j2-j3', name: 'Tunnel 2', from: [1, J3_TH], to: [2, T3], seed: 97, opts: { bend: -0.06, sag: 22, swayX: 1.3, swayY: 1.0 } },
 ];

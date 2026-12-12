@@ -86,6 +86,19 @@ function prune(o) {
 /** Shadow policy: only meshes tagged caster() cast shadows; everything else just receives. */
 export function applyShadowPolicy(root) {
   root.traverse((o) => { if (o.isMesh) o.castShadow = !!o.userData.caster; });
+  aoSafe(root);
+}
+
+/**
+ * Round 7 moving-shadow fix. The ambient-occlusion pass (N8AO, High quality) is "transparency aware": it
+ * re-draws every transparent object into a buffer and fades the AO wherever that buffer says something
+ * see-through covers the pixel. Glow halos and other additive glows write alpha = 1 over their whole
+ * square, so the AO was cut out in hard-edged squares round every lamp (and over the pool, under the
+ * tentacles...), and those squares slid across the floor as the camera moved. Additive glows don't hide
+ * anything, so tell N8AO to ignore them.
+ */
+export function aoSafe(root) {
+  root.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine) && o.material && !Array.isArray(o.material) && o.material.blending === THREE.AdditiveBlending) o.userData.treatAsOpaque = true; });
 }
 
 /* ------------------------------------------------------------------ glow sprites */
@@ -127,7 +140,7 @@ export class GlowSprites extends THREE.Mesh {
     g.setAttribute('aSize', new THREE.InstancedBufferAttribute(new Float32Array(max), 1));
     g.instanceCount = 0;
     super(g, glowMat());
-    this.name = 'glowSprites'; this.frustumCulled = false; this.renderOrder = 6; this.max = max;
+    this.name = 'glowSprites'; this.userData.treatAsOpaque = true; this.frustumCulled = false; this.renderOrder = 6; this.max = max;
   }
   /** add a halo: position (Vector3), colour (Color), radius in metres, strength */
   add(p, color, size = 0.5, strength = 1) {

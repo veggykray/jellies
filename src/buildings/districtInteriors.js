@@ -4,11 +4,12 @@
 // (th = 0) round the room; th = PI is the back wall.
 import * as THREE from 'three';
 import {
-  RoomKit, shellRoom, towerLevels, podBed, cradle, shellSeat, pouf, table, longTable, shelfArc, item,
+  RoomKit, shellRoom, shellRoomSteps, towerLevels, podBed, cradle, shellSeat, pouf, table, longTable, shelfArc, item,
   hangingPod, podCluster, sconce, rug, plant, storage, workbench, toolRack, hangingParts, hearth, hangingFood,
   counter, basket, loom, mobile, starLens, starCharts, greatLamp, perchTree, wallBench, spyglass, basin, scallop,
 } from './interiorKit.js';
 import { plateColor } from '../materials/chitin.js';
+import { spiralLift, WALL } from './districtBuilding.js';
 import { dressRoom } from './roomDressing.js';
 import { tube, tint, gridGeometry, lerp, clamp } from '../util.js';
 import { softBox } from './softFurnishings.js';
@@ -18,14 +19,25 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 /** build the interior for a district building; returns { group, blockers, lights, update, stats } */
 export function buildDistrictInterior(b) {
+  const it = buildDistrictInteriorSteps(b);
+  let r; while (!(r = it.next()).done);
+  return r.value;
+}
+
+/** the same, in slices (round 7): a generator that yields between pieces of work, so the interior
+ *  manager can spread a big room (the Spiral Temple) over several frames instead of one long hitch.
+ *  Recipes may be generators too (yield inside them to slice further). */
+export function* buildDistrictInteriorSteps(b) {
   const k = new RoomKit(b, b.spec.seed * 7 + 3);
-  const big = b.spec.fn === 'assembly';
-  shellRoom(k, { wallTop: big ? 6.2 : b.spec.type === 'tower' ? b.tower.H1 + 2.6 : b.spec.type === 'hall' ? 2.5 : 2.55 });
+  const big = b.spec.fn === 'assembly' || b.spec.fn === 'temple';
+  yield* shellRoomSteps(k, { wallTop: b.spec.fn === 'assembly' ? 6.2 : b.spec.type === 'tower' ? b.tower.H1 + 2.6 : b.spec.type === 'hall' ? 2.5 : 2.55 });
   const recipe = RECIPES[b.spec.fn] || RECIPES.single;
-  recipe(k, b);
+  const r = recipe(k, b);
+  if (r && typeof r.next === 'function') yield* r;
+  yield;
   // the lived-in layer: clutter, wall decor and hanging things that suit the building's function
   // (the Assembly Hall is dressed by its own recipe: its floor is all tiers)
-  if (!big) k.dressing = dressRoom(k);
+  if (!big) { k.dressing = dressRoom(k); yield; }
   const out = k.finish();
   out.nav = k.nav || null; // extra walking surfaces (the hall's tiers and dais)
   return out;
@@ -550,7 +562,7 @@ const RECIPES2 = {
     lightsDome(k, b, k.P(Math.PI, k.wallR(Math.PI) - 1.6, 2.3));
   },
 };
-Object.assign(RECIPES, RECIPES2);
+Object.assign(RECIPES, RECIPES2, RECIPES3());
 
 // the upper-floor window nearest to `want` that isn't over the stairwell
 function pickUpperWindow(b, want) {
@@ -559,3 +571,219 @@ function pickUpperWindow(b, want) {
   if (!ups.length) return want;
   return ups.reduce((a, th) => (Math.abs(Math.atan2(Math.sin(th - want), Math.cos(th - want))) < Math.abs(Math.atan2(Math.sin(a - want), Math.cos(a - want))) ? th : a));
 }
+
+/* ======================================================================= jelly 3: the Temple of the Tide */
+
+/** a hanging censer: a chain from above, a pierced shell cage round a bowl of glowing coals (subtle glow) */
+function censer(k, p, top, { s = 1 } = {}) {
+  k.add('metal', tube([top, p.clone().add(V(0, 0.42 * s, 0))], 0.012, 2, 3));
+  const c = p.clone();
+  // the bowl and its coals (dark crusts with glowing cracks: a shape, not a blob)
+  const bowl = new THREE.SphereGeometry(0.2 * s, 14, 7, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2); bowl.translate(c.x, c.y, c.z); k.add('lacquerBronze', bowl);
+  const coals = new THREE.CircleGeometry(0.17 * s, 14); coals.rotateX(-Math.PI / 2); coals.translate(c.x, c.y - 0.03 * s, c.z); k.add('fire', coals);
+  // the cage: ribs from the rim up to a knob, two hoops
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2, q = (r, y) => c.clone().add(V(Math.sin(a) * r * s, y * s, Math.cos(a) * r * s));
+    k.add('rib', tube([q(0.2, 0), q(0.22, 0.14), q(0.14, 0.3), q(0.02, 0.4)], 0.012, 6, 3));
+  }
+  for (const [r, y] of [[0.21, 0.02], [0.19, 0.18]]) { const t = new THREE.TorusGeometry(r * s, 0.014, 4, 18); t.rotateX(Math.PI / 2); t.translate(c.x, c.y + y * s, c.z); k.add('rib', t); }
+  const knob = new THREE.SphereGeometry(0.04 * s, 8, 6); knob.translate(c.x, c.y + 0.42 * s, c.z); k.add('lacquerBronze', knob);
+  k.glow(c.clone().add(V(0, 0.08, 0)), new THREE.Color(1.0, 0.5, 0.2), 0.3 * s, 0.4);
+}
+
+/** a fresco: a curved patch of glowing vein pattern laid on the inside of the shell */
+function fresco(k, th0, th1, y0, y1) {
+  const b = k.b, car = b.car;
+  k.add('fresco', gridGeometry(14, 10, (u, v) => car.S(lerp(th0, th1, u) + b.yaw * 0, car.tAtY(lerp(y1, y0, v)), -WALL - 0.035), { flip: false }));
+  // a thin pearl frame round it
+  const edge = []; for (const [u0, v0, u1, v1] of [[0, 0, 1, 0], [1, 0, 1, 1], [1, 1, 0, 1], [0, 1, 0, 0]]) for (let i = 0; i <= 8; i++) { const u = lerp(u0, u1, i / 8), v = lerp(v0, v1, i / 8); edge.push(car.S(lerp(th0, th1, u), car.tAtY(lerp(y1, y0, v)), -WALL - 0.05)); }
+  k.add('rib', tube(edge, 0.025, edge.length * 2, 4));
+}
+
+/** a shrine alcove on the wall: a pointed shell arch, a small figure on a plinth, an offering pod, a cushion */
+function alcove(k, th, level) {
+  const b = k.b, car = b.car, ro = k.wallR(th, level + 1);
+  const arch = []; for (let i = 0; i <= 20; i++) { const a = (i / 20) * Math.PI, x = Math.cos(a) * 0.55, y = Math.sin(a) ** 0.7 * 1.9; arch.push(car.S(th + x / ro, car.tAtY(level + 0.05 + y), -WALL - 0.04)); }
+  k.add('rib', tube(arch, 0.06, 40, 6));
+  // the niche's back: a darker inlay of fresco
+  k.add('fresco', gridGeometry(8, 8, (u, v) => { const x = (u - 0.5) * 1.0, top = Math.sqrt(Math.max(0, 1 - (2 * x / 1.1) ** 2)) ** 0.7 * 1.85; return car.S(th + x / ro, car.tAtY(level + 0.05 + v * top), -WALL - 0.03); }, { flip: false }));
+  const p = k.P(th, ro - 0.32, level);
+  k.add('lacquer', new THREE.CylinderGeometry(0.2, 0.24, 0.55, 14).translate(p.x, p.y + 0.275, p.z));
+  // the figure: a stack of smooth pearl forms (a little tide spirit)
+  for (const [r, y] of [[0.13, 0.68], [0.1, 0.86], [0.075, 1.0]]) k.add('pearl', new THREE.SphereGeometry(r, 14, 10).translate(p.x, p.y + y, p.z));
+  const pod = k.P(th, ro - 0.75, level);
+  k.add('egg', new THREE.SphereGeometry(0.09, 14, 10).translate(pod.x, pod.y + 0.12, pod.z));
+  k.add('nacre', new THREE.TorusGeometry(0.1, 0.025, 6, 16).rotateX(Math.PI / 2).translate(pod.x, pod.y + 0.05, pod.z));
+  k.glow(pod.clone().add(V(0, 0.15, 0)), new THREE.Color(1.0, 0.6, 0.3), 0.22, 0.45);
+  k.blockers.push({ x: p.x, z: p.z, r: 0.35, y: b.base + level });
+}
+
+function RECIPES3() { return {
+  /* the Spiral Temple: a wide ramp winding 2.4 turns up the wall past shrine alcoves and frescos, censers
+     hanging in the open middle, a tide font on the ground, and the altar on the top floor under a lens */
+  *temple(k, b) {
+    const T = b.tower, S = T.spiral, H1 = T.H1, base = b.base, R = k.R;
+    const nA = Math.round(S.turns * 72);
+    const at = (i) => { const f = i / nA; return { f, th: S.a0 + f * T.sweep, h: T.hAt(f) }; };
+    // ---- the ramp: top (shell lacquer, landings paved), underside, inner fascia, rolled lip, handrail
+    const top = [], land = [];
+    for (let i = 0; i < nA; i++) {
+      const A = at(i), B = at(i + 1), isLand = S.landings.some((L) => Math.abs((A.f + B.f) / 2 - L) < S.landHalf);
+      const g = gridGeometry(1, 3, (u, v) => { const P = u < 0.5 ? A : B, ro = T.roAt(P.h); return k.P(P.th, lerp(T.ri, ro, v), P.h + 0.01); }, { flip: true });
+      (isLand ? land : top).push(g);
+    }
+    for (const g of top) k.add('nacreLight', g);
+    for (const g of land) k.add('floor', g);
+    k.add('lacquer', gridGeometry(nA, 3, (u, v) => { const P = at(Math.round(u * nA)), ro = T.roAt(P.h); return k.P(P.th, lerp(T.ri, ro, v), P.h - 0.22 - 0.1 * Math.sin(v * Math.PI)); }));
+    k.add('body', gridGeometry(nA, 1, (u, v) => { const P = at(Math.round(u * nA)); return k.P(P.th, T.ri, P.h - lerp(0.25, 0, v)); }, { flip: true }));
+    const lip = [], hand = [];
+    for (let i = 0; i <= nA; i++) { const P = at(i); lip.push(k.P(P.th, T.ri + 0.03, P.h - 0.02)); if (P.f > 0.02) hand.push(k.P(P.th, T.ri + 0.06, P.h + 1.0)); }
+    k.add('rib', tube(lip, 0.06, nA * 2, 6)); k.add('rib', tube(hand, 0.04, nA * 2, 6));
+    for (let i = 4; i < nA; i += 6) { const P = at(i); k.add('rib', tube([k.P(P.th, T.ri + 0.06, P.h), k.P(P.th, T.ri + 0.06, P.h + 1.0)], 0.025, 2, 4)); }
+    yield;
+    // ---- the altar floor at the top: open where the ramp comes up through it, railed round the opening
+    const inHole = (th, r) => r > T.ri - 0.18 && T.topAt(th) > H1 - 2.2 && T.topAt(th) < H1 - 0.05;
+    const floorFn = (y) => (u, v) => k.P(u * Math.PI * 2, Math.max(0.01, v * T.rU), y);
+    const skip = (u, v) => inHole(u * Math.PI * 2, v * T.rU);
+    k.add('floor', gridGeometry(128, 14, floorFn(H1 + 0.01), { skip, flip: true }));
+    k.add('lacquer', gridGeometry(128, 14, floorFn(H1 - 0.16), { skip }));
+    const rim = []; for (let i = 0; i < 128; i++) rim.push(k.P((i / 128) * Math.PI * 2, T.rU - 0.02, H1 - 0.06)); k.add('rib', tube(rim, 0.08, 160, 6, true));
+    { // railing round the opening (on its inner edge, open where you step off the ramp)
+      const edge = []; for (let i = 0; i <= 64; i++) { const th = (i / 64) * Math.PI * 2; if (inHole(th, T.ri)) edge.push(k.P(th, T.ri - 0.2, H1)); else if (edge.length > 2) break; }
+      let run = []; const flush = () => { if (run.length > 3) { k.add('rib', tube(run.map((p) => p.clone().setY(p.y + 0.95)), 0.045, run.length * 2, 6)); for (let i = 0; i < run.length; i += 3) k.add('rib', tube([run[i], run[i].clone().setY(run[i].y + 0.95)], 0.028, 2, 4)); } run = []; };
+      for (let i = 0; i <= 96; i++) { const th = S.a0 + T.sweep - (i / 96) * Math.PI * 2 * 0.62; const p = k.P(th, T.ri - 0.2, H1); if (inHole(th, T.ri) && i > 3) run.push(p); }
+      flush();
+    }
+    yield;
+    // ---- ground floor: the tide font in the middle, kneeling cushions, offering tables, plants
+    const c = k.P(0, 0);
+    { const r = 1.25, prof = [[r - 0.15, 0.05], [r * 0.6, -0.25], [0, -0.32]].map(([x, y]) => new THREE.Vector2(x, y));
+      k.add('nacre', new THREE.LatheGeometry(prof, 40).translate(c.x, c.y + 0.55, c.z));
+      k.add('water', new THREE.CircleGeometry(r - 0.1, 40).rotateX(-Math.PI / 2).translate(c.x, c.y + 0.575, c.z));
+      k.add('nacre', new THREE.TorusGeometry(r, 0.12, 8, 48).rotateX(Math.PI / 2).translate(c.x, c.y + 0.57, c.z));
+      k.add('body', new THREE.CylinderGeometry(r * 0.55, r * 0.75, 0.5, 24, 1, true).translate(c.x, c.y + 0.25, c.z));
+      k.blockers.push({ x: c.x, z: c.z, r: r + 0.3, y: base });
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.5; pouf(k, c.clone().add(V(Math.sin(a) * 2.05, 0, Math.cos(a) * 2.05)), { r: 0.28, fab: i % 3 }); }
+      rug(k, c, 2.6);
+    }
+    for (const th of [Math.PI - 0.6, Math.PI + 0.6]) { const p = k.P(th, T.ri - 0.55); table(k, p, { r: 0.38, h: 0.62, fruit: false, seed: 301 + Math.round(th) }); for (let i = 0; i < 3; i++) item(k, p.clone().add(V((R() - 0.5) * 0.35, 0.62, (R() - 0.5) * 0.35)), R() * 6, i ? 'curios' : 'jars'); }
+    for (const sd of [-1, 1]) plant(k, k.P(sd * 0.45, k.wallR(0) - 0.9), 1.0);
+    yield;
+    // ---- censers hanging down the open middle from the altar floor's underside (subtle glow only)
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.3, r = 1.5 + (i % 2) * 0.6, y = 4.2 + (i * 1.55) % 6.5;
+      const p = c.clone().add(V(Math.sin(a) * r, y, Math.cos(a) * r));
+      censer(k, p, p.clone().setY(base + H1 - 0.18), { s: 1.1 });
+    }
+    yield;
+    // ---- shrine alcoves at the landings and frescos along the climb
+    for (const L of S.landings) { const th = S.a0 + L * T.sweep; alcove(k, th, T.hAt(L)); }
+    for (let i = 0; i < 7; i++) {
+      const f = 0.1 + i * 0.12; if (S.landings.some((L) => Math.abs(f - L) < 0.05)) continue;
+      const th = S.a0 + f * T.sweep, y = T.hAt(f) + 1.0;
+      if (b.openings.some((op) => op.type === 'round' && Math.abs(Math.atan2(Math.sin(op.th - th), Math.cos(op.th - th))) < 0.55 && Math.abs(op.y - (y + 0.8)) < 1.4)) continue;
+      fresco(k, th - 0.32, th + 0.32, y, y + 1.6);
+    }
+    for (let i = 0; i < 4; i++) { const th = 1.0 + i * 1.4; fresco(k, th - 0.25, th + 0.25, H1 + 0.6, H1 + 2.0); }
+    yield;
+    // ---- the altar under the lens: a stepped round dais, an altar stone with a basin, a tide shell, candle pods
+    const ac = k.P(Math.PI, 0.6, H1);
+    k.add('lacquer', new THREE.CylinderGeometry(1.6, 1.7, 0.16, 40).translate(ac.x, ac.y + 0.08, ac.z));
+    k.add('nacre', new THREE.TorusGeometry(1.62, 0.05, 6, 48).rotateX(Math.PI / 2).translate(ac.x, ac.y + 0.16, ac.z));
+    k.add('lacquer', new THREE.CylinderGeometry(1.1, 1.15, 0.16, 40).translate(ac.x, ac.y + 0.24, ac.z));
+    { // the altar stone: a fluted shell chalice, broad lip, on a twisted stem
+      const prof = [[0.01, 0.32], [0.42, 0.32], [0.5, 0.36], [0.62, 0.48], [0.66, 0.66], [0.58, 0.8], [0.4, 0.86], [0.3, 0.9], [0.32, 0.95], [0.6, 1.05], [0.64, 1.12], [0.6, 1.16], [0.36, 1.15]].map(([r, y]) => new THREE.Vector2(r, y));
+      const g = new THREE.LatheGeometry(prof, 48), P = g.attributes.position;
+      for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), a = Math.atan2(x, z), y = P.getY(i), f = 1 + 0.06 * Math.cos(a * 12) * Math.sin(Math.PI * clamp((y - 0.32) / 0.6, 0, 1)); P.setX(i, x * f); P.setZ(i, z * f); }
+      g.computeVertexNormals(); g.translate(ac.x, ac.y, ac.z); k.add('nacreLight', g);
+    }
+    k.add('water', new THREE.CircleGeometry(0.3, 24).rotateX(-Math.PI / 2).translate(ac.x, ac.y + 1.17, ac.z));
+    k.add('nacre', new THREE.TorusGeometry(0.31, 0.04, 6, 24).rotateX(Math.PI / 2).translate(ac.x, ac.y + 1.17, ac.z));
+    { const sh = scallop(0.38, 11, 1.1, 0.12); sh.rotateX(-1.1); sh.rotateY(b.yaw + Math.PI); const q = k.P(Math.PI, 1.0, H1); sh.translate(q.x, q.y + 1.2, q.z); k.add('pearl', sh); }
+    for (const sd of [-1, 1]) { const q = k.P(Math.PI + sd * 0.55, 0.85, H1); k.add('rib', tube([q.clone().setY(q.y + 0.32), q.clone().setY(q.y + 1.15)], 0.03, 2, 5)); k.add('egg', new THREE.SphereGeometry(0.08, 14, 10).translate(q.x, q.y + 1.25, q.z)); k.glow(q.clone().setY(q.y + 1.28), new THREE.Color(1.0, 0.6, 0.3), 0.25, 0.5); }
+    k.blockers.push({ x: ac.x, z: ac.z, r: 1.25, y: base + H1 });
+    for (let i = 0; i < 5; i++) { const a = b.yaw + (i - 2) * 0.5; pouf(k, k.P(Math.PI, 0.6, H1).add(V(Math.sin(a) * 2.2, 0, Math.cos(a) * 2.2)), { r: 0.26, fab: i % 4 }); }
+    // the lens hanging high over the altar, in a pearl ring, on cables from the crown
+    { const lc = k.P(0, 0, Math.min(b.H - 5.5, H1 + 7.5)), top = b.car.S(0, 0.004, -0.4);
+      k.add('glass', new THREE.SphereGeometry(1.2, 32, 12).scale(1, 0.2, 1).translate(lc.x, lc.y, lc.z));
+      for (const [rr, w, mat] of [[1.25, 0.1, 'rib'], [0.8, 0.03, 'lacquerBronze']]) k.add(mat, new THREE.TorusGeometry(rr, w, 8, 48).rotateX(Math.PI / 2).translate(lc.x, lc.y, lc.z));
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2; const q = lc.clone().add(V(Math.sin(a) * 1.25, 0, Math.cos(a) * 1.25)); k.add('metal', tube([q, top], 0.015, 2, 3)); }
+      k.glow(lc, new THREE.Color(0.75, 0.7, 1.0), 0.8, 0.45);
+    }
+    yield;
+    // ---- banners on the altar floor wall, sconces up the climb
+    for (let i = 0; i < 3; i++) { const th = Math.PI + (i - 1) * 0.9; hangingCloth(k, k.P(th, T.rU - 0.25, H1 + 2.6), k.face(th) + Math.PI, { w: 0.7, h: 1.9, fab: ['violet', 'teal', 'violet'][i], point: true, seed: 40 + i }); }
+    for (let i = 1; i < 9; i++) { const f = i / 9, th = S.a0 + f * T.sweep + 0.25; sconce(k, th, T.hAt(f) + 2.0); }
+    // ---- light: one over the altar, one low over the font
+    k.lights.push({ pos: k.P(0, 0, H1 + 4.5), intensity: 22, distance: 16 }, { pos: k.P(0, 0, 3.2), intensity: 14, distance: 13 });
+  },
+
+  offering(k, b) { // the Offering Shrine: an altar table heaped with gifts, kneeling cushions, jars of offerings
+    const R = k.R;
+    const ac = k.wall(Math.PI, 0.9, 0, 1.2);
+    table(k, ac.p, { r: 0.62, h: 0.82, fruit: true, seed: 311 });
+    for (let i = 0; i < 6; i++) item(k, ac.p.clone().add(V((R() - 0.5) * 0.7, 0.82, (R() - 0.5) * 0.7)), R() * 6, i % 2 ? 'curios' : 'jars');
+    for (const sd of [-1, 1]) { const q = ac.p.clone().add(V(Math.sin(ac.rotY + sd * 1.2) * 0.9, 0, Math.cos(ac.rotY + sd * 1.2) * 0.9)); k.add('rib', tube([q, q.clone().setY(q.y + 1.5)], 0.03, 2, 5)); k.add('egg', new THREE.SphereGeometry(0.09, 14, 10).translate(q.x, q.y + 1.6, q.z)); k.glow(q.clone().setY(q.y + 1.62), new THREE.Color(1, 0.6, 0.3), 0.25, 0.5); k.block(q, 0.2); }
+    for (let i = 0; i < 4; i++) pouf(k, k.P(Math.PI + (i - 1.5) * 0.35, k.wallR(Math.PI) - 2.1), { r: 0.25, fab: i });
+    fresco(k, Math.PI - 0.5, Math.PI + 0.5, 1.4, 2.5);
+    shelfArc(k, 1.3, 1.9, [0.8, 1.4, 2.0], { goods: 'jars' }); shelfArc(k, -1.3, -1.9, [0.8, 1.4], { goods: 'curios' });
+    plant(k, k.wall(0.62, 0.45).p, 0.85); plant(k, k.wall(-0.62, 0.45).p, 0.85);
+    rug(k, k.P(0, 0.5), 1.6);
+    censer(k, k.P(0, 0.6, 2.2), k.P(0, 0.6, 3.6));
+    lightsDome(k, b, ac.p.clone().setY(b.base + 2.2));
+  },
+  bellringer(k, b) { // the Bell-Ringer's Pod: a great bronze bell on the upper floor, ropes down the stairwell
+    const R = k.R, T = b.tower, H1 = T.H1;
+    towerLevels(k);
+    const bc = k.P(0, 0.2, H1);
+    { const prof = [[0.05, 1.5], [0.35, 1.45], [0.5, 1.1], [0.58, 0.5], [0.75, 0.08], [0.78, 0]].map(([r, y]) => new THREE.Vector2(r, y));
+      k.add('lacquerBronze', new THREE.LatheGeometry(prof, 32).translate(bc.x, bc.y + 0.9, bc.z));
+      k.add('rib', new THREE.TorusGeometry(0.76, 0.04, 6, 32).rotateX(Math.PI / 2).translate(bc.x, bc.y + 0.92, bc.z));
+      k.add('rib', tube([bc.clone().setY(bc.y + 2.4), bc.clone().setY(bc.y + 3.6)], 0.05, 2, 6));
+      k.add('lacquer', new THREE.SphereGeometry(0.12, 10, 8).translate(bc.x, bc.y + 1.05, bc.z));
+      k.blockers.push({ x: bc.x, z: bc.z, r: 0.85, y: b.base + H1 }); }
+    for (let i = 0; i < 3; i++) { const p = k.P(i * 0.7 - 0.7, 0.55); k.add('pearl', tube([p.clone().setY(b.base + H1 + 1.0), p.clone().setY(b.base + 0.9)], 0.02, 6, 4)); k.add('lacquerBronze', new THREE.SphereGeometry(0.05, 8, 6).translate(p.x, b.base + 0.88, p.z)); }
+    gong(k, k.P(pickUpperWindow(b, 2.5) + 0.8, T.rU - 0.85, H1), k.face(pickUpperWindow(b, 2.5) + 0.8) + Math.PI, { r: 0.42 }); k.blockers[k.blockers.length - 1].y = b.base + H1;
+    wallBench(k, Math.PI - 0.6, Math.PI + 0.3, { fab: 1 });
+    storage(k, k.P(-1.6, T.ri + 0.4), { n: 2, s: 0.6 });
+    pouf(k, k.P(0, 0.4), { fab: 2 });
+    podCluster(k, k.P(0, 0, 2.6), { n: 3 });
+    k.lights.push({ pos: k.P(0, 0, 2.3), intensity: 2.4, distance: 6 }, { pos: k.P(0, 0, H1 + 2.6), intensity: 4, distance: 8 });
+  },
+  pilgrims(k, b) { // the Pilgrims' Rest: sleeping pods along the walls, a long table, a wash basin, packs
+    const R = k.R;
+    for (const th of [1.55, 2.3, -1.55, -2.3]) { const { p, rotY } = k.wall(th, 1.0, 0, 1.6); podBed(k, p, rotY, { w: 0.6, l: 0.92, canopy: R() < 0.6, fab: Math.round(th * 3), seed: 320 + Math.round(th * 10) }); }
+    const tc = k.P(0.1, 0.9);
+    longTable(k, tc, b.yaw + Math.PI / 2, { len: 2.6 });
+    for (let i = 0; i < 4; i++) item(k, tc.clone().add(V((R() - 0.5) * 1.6, 0.74, (R() - 0.5) * 0.3)), R() * 6, i % 2 ? 'pots' : 'curios');
+    { const { p } = k.wall(Math.PI, 0.85); basin(k, p); }
+    cloakRack(k, Math.PI - 0.75, { n: 3 }); cloakRack(k, Math.PI + 0.75, { n: 3 });
+    plant(k, k.wall(0.62, 0.45).p, 0.8);
+    sconce(k, 1.9, 2.1); sconce(k, -1.9, 2.1);
+    podCluster(k, k.P(0, 0.4, 2.9), { n: 4 });
+    k.lights.push({ pos: k.P(0, 0.4, 2.8), intensity: 6, distance: 10 }, { pos: k.P(Math.PI, 2.0, 2.0), intensity: 1.6, distance: 5 });
+  },
+  censers(k, b) { // the Censer Store: rows of censers hanging from rails, shelves of incense jars, a filling bench
+    const R = k.R;
+    for (let i = 0; i < 7; i++) { const th = Math.PI + (i - 3) * 0.42, r = k.wallR(th) - 0.75 - (i % 2) * 0.35, y = 1.75 + (i % 3) * 0.12; censer(k, k.P(th, r, y), k.P(th, r, 3.1), { s: 0.9 }); }
+    { const rail = []; for (let i = 0; i <= 24; i++) { const th = Math.PI + (i / 24 - 0.5) * 2.6; rail.push(k.P(th, k.wallR(th) - 0.9, 3.1)); } k.add('rib', tube(rail, 0.04, 48, 5)); }
+    shelfArc(k, 1.2, 1.85, [0.7, 1.25, 1.8], { goods: 'jars' }); shelfArc(k, -1.2, -1.85, [0.7, 1.25, 1.8], { goods: 'jars' });
+    const wb = k.wall(-0.95, 0.75, 0, 0.9); workbench(k, wb.p, wb.rotY, { len: 1.2 });
+    for (let i = 0; i < 3; i++) basket(k, k.P(0.9 + i * 0.25, k.wallR(0.9) - 0.5 - (i % 2) * 0.3), { s: 0.9, fill: ['podSkin', 'nacre', 'podSkin'][i] });
+    rug(k, k.P(0, 0.4), 1.4);
+    lightsDome(k, b, k.P(Math.PI, k.wallR(Math.PI) - 1.5, 2.2));
+  },
+  tidewatch(k, b) { // the Tide-Watcher's Hut: a bed and kettle below; up top a spyglass and charts of the cloud tides
+    const R = k.R, T = b.tower, H1 = T.H1;
+    towerLevels(k);
+    { const { p, rotY } = k.wall(Math.PI + 0.5, 0.9, 0, 1.4); podBed(k, p, rotY, { w: 0.6, l: 0.9, canopy: false, fab: 1, seed: 331 }); }
+    const tc = k.P(0, 0.3); table(k, tc, { r: 0.45, h: 0.6, seed: 332 }); pouf(k, tc.clone().add(V(0.6, 0, 0.2)), { fab: 0 });
+    storage(k, k.P(-1.5, T.ri + 0.4), { n: 2, s: 0.6 });
+    const wt = pickUpperWindow(b, 0.4);
+    spyglass(k, k.P(wt, T.rU - 0.8, H1), k.face(wt) + Math.PI); k.blockers[k.blockers.length - 1].y = b.base + H1;
+    starCharts(k, [wt + 1.2, wt - 1.2], 1.4, H1);
+    pouf(k, k.P(0, 0.3, H1), { fab: 2 });
+    podCluster(k, k.P(0, 0, H1 + 2.8), { n: 3 });
+    k.lights.push({ pos: k.P(0, 0, 2.3), intensity: 2.4, distance: 6 }, { pos: k.P(0, 0, H1 + 2.4), intensity: 4, distance: 7 });
+  },
+}; }

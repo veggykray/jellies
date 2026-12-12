@@ -373,6 +373,12 @@ const THEMES = {
   greeting: { wall: [W('jars', 2), W('basket', 2), W('fungi', 2), W('water', 1.5), W('stool', 1), W('cushions', 1)], floor: [GOODS_TABLE, SEATING], decor: ['tapestry', 'shelf', 'herbs', 'plaque'], hang: 'pods', garland: true, goods: 'pots' },
   scribes: { wall: [W('scrolls', 3), W('chests', 2), W('jars', 1.5), W('stool', 1), W('basket', 1)], floor: [CHART, READING], decor: ['shelf', 'plaque', 'tapestry'], hang: 'pods', garland: false, goods: 'scrolls', focal: CHART },
   archive: { wall: [W('scrolls', 3), W('chests', 2.5), W('jars', 1)], floor: [READING, CHART], decor: ['shelf', 'plaque'], hang: 'pods', garland: false, goods: 'scrolls', focal: CHART },
+  // the Temple of the Tide's shrines (round 7)
+  offering: { wall: [W('jars', 2.5), W('basket', 2), W('fungi', 1.5), W('water', 1.5), W('cushions', 1)], floor: [SEATING], decor: ['tapestry', 'plaque', 'herbs'], hang: 'pods', garland: true, goods: 'curios' },
+  bellringer: { wall: [W('rope', 3), W('chests', 2), W('stool', 1), W('basket', 1)], floor: [SEATING], decor: ['plaque', 'shelf'], hang: 'cloth', garland: false, goods: 'curios' },
+  pilgrims: { wall: [W('sacks', 3), W('basket', 2), W('water', 1.5), W('bolts', 1), W('stool', 1)], floor: [SEATING], decor: ['tapestry', 'herbs', 'plaque'], hang: 'herbs', garland: true, goods: 'pots' },
+  censers: { wall: [W('jars', 3), W('chests', 2), W('sacks', 1.5), W('basket', 1)], floor: [PREP], decor: ['herbs', 'shelf'], hang: 'herbs', garland: false, goods: 'jars' },
+  tidewatch: { wall: [W('rope', 2), W('scrolls', 2), W('water', 1.5), W('chests', 1)], floor: [CHART, READING], decor: ['plaque', 'shelf'], hang: 'cloth', garland: false, goods: 'scrolls', focal: CHART },
   council: { wall: [W('scrolls', 2), W('jars', 1.5), W('chests', 1.5), W('water', 1), W('cushions', 1), W('fungi', 1)], floor: [READING], decor: ['tapestry', 'plaque', 'tapestry', 'shelf'], hang: 'cloth', garland: true, goods: 'curios' },
 };
 

@@ -15,25 +15,30 @@ Then open **http://127.0.0.1:5210/** in Chrome or Edge.
 
 ## Controls
 
+There are three camera modes. Press **F** (or **Tab**) to go to the next one, or click **Orbit / Fly / Walk** in the panel. The hint at the bottom of the screen always lists the keys for the mode you're in.
+
 | | |
 |---|---|
-| **Orbit view** (default) | drag to orbit · scroll to zoom · right-drag to pan |
-| **Views** panel | Front, Roof, Doorway, Interior, Bridge, Jellyfish, Town, Streets, Ramp, Above, Wide, Below, Both jellies, Tunnel, In the tunnel, Plaza, Assembly hall, Assembly Bell |
-| **Walk in** button, or **F** / **Tab** | switch to first-person walking |
-| **Jellyfish** panel, or keys **1** / **2** | jump to the Chitin Quarter (1) or the Assembly Bell (2) |
-| Walking | W A S D to move · Shift to run · click to look with the mouse (Esc frees the mouse) or drag to look · arrow keys also work |
+| **Orbit** (default) | drag to orbit · scroll to zoom (right out to all three jellies) · right-drag or middle-drag to pan · **arrow keys** (or W A S D) slide the view across the world · Space / E up, Q / Ctrl down · Shift moves faster |
+| **Fly** | W A S D to fly where you're looking · Space / E up · Q / Ctrl down · Shift for 5× speed · click to look with the mouse (Esc frees it) or drag to look. You glide to a stop rather than halting dead. You can fly anywhere outside, but the only way *into* a jellyfish is through a tunnel's iris doorway (or a jump key). There is a floor just above the clouds and a ceiling. |
+| **Walk** | W A S D to move · Shift to run · click to look with the mouse (Esc frees it) or drag to look · arrow keys turn. On a tunnel floor you ride the sway with it. |
+| **Views** panel | Front, Roof, Doorway, Interior, Bridge, Jellyfish, Town, Streets, Ramp, Above, Wide, Below, Both jellies, Three jellies, Tunnel, In the tunnel, Tunnel 2, In tunnel 2, Plaza, Assembly hall, Assembly Bell, Temple plaza, Spiral Temple (inside), Temple altar, Temple (outside) |
+| **Jellyfish** panel, or keys **1** / **2** / **3** | jump to the Chitin Quarter (1), the Assembly Bell (2) or the Temple of the Tide (3). Key 3 drops you at the head of the causeway, facing the temple. |
+| **P** | the stats overlay |
 
 When walking, the front door swings open as you approach it. You can go up the steps, into the house, and through the arch into the sleeping pod. You can also cross the bridge to the round platform. Walls, furniture and the shell balustrades stop you, so you can't walk off the edge.
 
 **Down to the town:** there's a gap in the balustrade on the left of the platform (looking from the house's front). A ramp with coral railings spirals from there down to the jellyfish floor. Down there a ring street runs round under the platform, with winding paved paths, glowing kerbs and lamps leading to each of the twelve buildings. Walk up the steps and the door swings open; every building has a furnished interior, and the towers have a spiral stair up to an upper floor. (A walkability check, `node tools/navcheck.mjs`, confirms that every door and every tower's upper floor can be reached on foot from the platform.)
 
-## The Assembly Bell and the tunnel (round 6)
+## The Assembly Bell and the tunnel (round 6, lengthened in round 7)
 
-A second jellyfish, **the Assembly Bell**, floats about 140 m away with a deep teal bell. A walkable
+A second jellyfish, **the Assembly Bell**, floats about 420 m away with a deep teal bell. A walkable
 **tunnel** joins the two: from the town floor of the Chitin Quarter, follow the jetty to the doorway in the
-bell wall, and an iris door opens as you approach. Inside the translucent, veined tube a paved walkway with
-glowing beads along its edges sags gently across the gap, swaying very slightly, with tendrils hanging
-underneath. A second iris door lets you into the Assembly Bell.
+bell wall, and an iris door opens as you approach. Since round 7 the tunnel is a long see-through tube about
+330 m long, a minute's run. Its floor is the same translucent veined membrane as the walls (no stone path),
+so you can see the clouds far below your feet. The whole tube, floor included, sways gently and you sway
+with it. Glowing beads mark the edges of the floor, and tendrils hang underneath. A second iris door lets
+you into the Assembly Bell.
 
 The Assembly Bell's plaza is ringed with tendril lamps and planters. In the middle stands the **Assembly
 Hall**, a huge ribbed dome. Inside, four tiers of shell seating ring a central glowing pool with a "voice"
@@ -51,6 +56,35 @@ lens over it. There's a speaker's dais, banners and drapes, and a gallery round 
 
 Only the jellyfish you're in has its full town; the other one shows a lightweight stand-in. The Assembly
 Bell's town is built the first time you go there (a small "Building…" note shows for a moment).
+
+## The Temple of the Tide and the second tunnel (round 7)
+
+A third jellyfish, **the Temple of the Tide**, hangs about 420 m beyond the Assembly Bell and 14 m higher. It
+is off to one side, so the three jellies make a bend rather than a straight line. Its bell is violet with
+silver veins. **Tunnel 2** leaves the Assembly Bell between the Council House and the Scribes' Room. It is
+the same kind of swaying membrane tube as tunnel 1 but with its own shape: it sags deeper, bends the other
+way and climbs to the higher jellyfish.
+
+Coming out of tunnel 2 you walk the **processional way**: a railed path with paired lamps that leads into
+the **Reflecting Basin**, a ring of still, mirror-dark water around the temple. A railed **causeway** crosses
+the water to the temple door, and three rows of **stepping stones** cross it elsewhere. Glowing tide-lilies
+drift on the water.
+
+The **Spiral Temple** is a tall conch-like spire with a plated crown, a plated skirt round its foot, and two
+great ribs twisting up its sides. Inside, a wide **ramp winds 2.4 turns up the wall**. It passes round
+windows that climb with it, faint glowing **vein frescos**, and two landings, each with a **shrine
+alcove** (a little pearl tide spirit on a plinth with an offering pod). **Censers** on long chains hang down
+the open middle above a **tide font** with kneeling cushions. At the top, the altar floor holds a fluted
+shell **altar** on a stepped dais, under a glass **lens** (the oculus) hanging from the crown.
+
+| Building | Type | Inside |
+|---|---|---|
+| The Spiral Temple | tower (temple shape) | the spiral ramp, shrine alcoves, frescos, censers, the tide font and the altar under the lens |
+| The Offering Shrine | dome | an altar table heaped with gifts, candle pods, kneeling cushions, shelves of offering jars |
+| The Bell-Ringer's Pod | tower | a great bronze bell on the upper floor with ropes down the stairwell, a gong, a bench |
+| The Pilgrims' Rest | hall | four sleeping pods, a long table, a wash basin, cloak racks |
+| The Censer Store | dome | rows of censers hanging from a rail, shelves of incense jars, a filling bench |
+| The Tide-Watcher's Hut | tower | a bed and table below; a spyglass and charts of the cloud tides up top |
 
 ## The town (12 buildings)
 
@@ -102,12 +136,15 @@ src/jellyfish.js           bell (net-veined pearly membrane, scalloped rim), bod
                            distant jellyfish with mini cities; glowing tendrils for platform edges
 src/platform.js            paved island, ribbed bridge, round platform + shelter, clutter, walking areas
 src/props.js               alien street props: sealed seed pods, tendril lamps, coral-rib balustrades, shell pots
-src/jellies.js             the list of jellyfish (the Chitin Quarter and the Assembly Bell), their buildings, and the tunnels
+src/jellies.js             the list of jellyfish (the Chitin Quarter, the Assembly Bell, the Temple of the Tide), their
+                           buildings, and the tunnels
 src/jelly.js               buildJelly(): one jellyfish + platform + hero house + town + streets + interiors + walking rules;
                            builds its full town only when it's the active jelly, otherwise shows a stand-in
-src/tunnel.js              buildTunnel(fromDoor, toDoor): the walkable swaying tube, jetties, iris doors, walking rules
+src/tunnel.js              buildTunnel(fromDoor, toDoor, opts): the long see-through swaying tube (sway in the vertex
+                           shader, the same formula on the CPU so you ride it), jetties, iris doors, walking rules
 src/district.js            the town: every building batched per material, near/far detail, opening doors
-src/streets.js             the ramp down from the platform, the ring street, paths to every door, lamps and kerbs
+src/streets.js             the ramp down from the platform, the ring street or plaza, the reflecting basin (causeway,
+                           stepping stones), paths to every door, the processional way, lamps and kerbs
 src/interiors.js           shows only the nearest interior, builds interiors on approach, lends them the two lights
 src/nav.js                 walking rules on several levels (platform, ramp, floor, plinths, stairs, upper floors)
 src/buildings/carapace.js  reusable shell-building kit (shell surface, openings, overlapping plates, frames)
@@ -115,7 +152,7 @@ src/buildings/chitinHouse.js     the hero house exterior (plates, porch arch, do
 src/buildings/chitinInterior.js  inside: plated, vein-lit walls with ribs and glowing niches, glowing plate ceiling,
                                  rafters, furniture, lamps, basin
 src/buildings/softFurnishings.js velvet fabrics, tufted cushions, pillows, and the hooded chitin bed
-src/buildings/districtBuilding.js  a town building (dome / tower / hall): shell, plates, doorway, door, windows,
+src/buildings/districtBuilding.js  a town building (dome / tower / hall / the Assembly Hall / the Spiral Temple): shell, plates, doorway, door, windows,
                                  plinth and steps, tower stairs, near and far levels, walking rules
 src/buildings/interiorKit.js     the interior kit: the shell room, tower levels and ~35 seeded furniture pieces
 src/buildings/districtInteriors.js  a room recipe for each building function (family, workshop, kitchen, …)
@@ -128,7 +165,7 @@ src/materials/library.js   shared material instances (Physical only for hero sur
                            and the shared glow levels (GLOW: shell / subtle / lamp / fire, HALO for glow halos)
 src/optimize.js            performance kit: bakeStatic (merge static meshes per material), GlowSprites (fake lamp
                            glows), caster/dynamic tags and the shadow policy
-src/controls.js            orbit + first-person controls, preset views
+src/controls.js            the three camera modes (orbit, fly, walk) and preset views
 src/quality.js             Low / Medium / High settings + automatic resolution safety net
 tools/shot.mjs             headless Edge screenshot tool (node tools/shot.mjs shots front roof wide)
 tools/perf.mjs             frame-time benchmark of every view at every quality level (node tools/perf.mjs)
@@ -137,9 +174,14 @@ tools/round4.mjs           screenshots inside every town building (node tools/ro
 tools/round5.mjs           every interior from two angles (both floors of towers), the glow hot spots up close,
                            and the outdoor views (node tools/round5.mjs shots/round5/after; Q=medium for Medium)
 tools/shadowcheck.mjs      walks up to a doorway in steps, AO on and off, to catch stale or swimming shadows
-tools/navcheck.mjs         walkability check: can you reach every door and upper floor on foot, in both jellies (through the tunnel)?
+tools/navcheck.mjs         walkability check: can you reach every door and upper floor on foot, in all three jellies
+                           (through both tunnels), and every turn of the temple ramp?
 tools/round6.mjs           round 6 screenshots: both jellies, the tunnel, the plaza, the Assembly Hall and every jelly-2 room
-tools/tunnelwalk.mjs       walks through the tunnel with the keyboard, logging position, active jelly, doors and frame times
+tools/tunnelwalk.mjs       walks through a tunnel with the keyboard (either tunnel, either way), logging position, active
+                           jelly, how the eye rides the sway, doors and frame times (node tools/tunnelwalk.mjs out 2 back)
+tools/round7.mjs           round 7 screenshots: three jellies, both tunnels and their doors, the temple, basin, climb,
+                           altar, processional way and every shrine (node tools/round7.mjs shots/round7)
+tools/_measure.mjs         Part E numbers: each jellyfish, stand-in and tunnel on its own (calls and triangles)
 ROADMAP.md                 the plan for more themed jellyfish, tunnels between them, and keeping it fast
 ```
 

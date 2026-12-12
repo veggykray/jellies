@@ -11,7 +11,7 @@ import { makeCarapace, buildShell, buildPlates, carapacePlates, openingPath, gro
 import { plateColor } from '../materials/chitin.js';
 import { planarUV } from '../materials/library.js';
 import { floorAt } from '../jellyfish.js';
-import { rng, tube, gridGeometry, lerp, clamp } from '../util.js';
+import { rng, tube, gridGeometry, lerp, clamp, smoothstep } from '../util.js';
 
 const TAU = Math.PI * 2;
 export const WALL = 0.22;
@@ -50,7 +50,29 @@ export const TYPES = {
     nu: 260, nv: 110,
     ribs: 11, // great buttress ribs from the ground up under the plates, between the windows
   },
+  // the Spiral Temple (jelly 3, round 7): a tall conch-like spire. Its plate rows twist round as they
+  // rise, a great rolled rib spirals up the outside, and inside a wide ramp winds 2.4 turns up the wall to
+  // the altar floor (sizes are absolute: s = 1). Windows follow the ramp, a ring of tall ones lights the
+  // altar floor.
+  temple: {
+    profile: [[0, 30], [0.35, 29.2], [1.1, 27.4], [2.0, 25], [2.9, 22], [3.8, 18.5], [4.6, 15], [5.3, 11.5], [5.95, 7.5], [6.45, 4], [6.7, 1.6], [6.75, 0.5], [6.65, 0]], eave: 17.5,
+    rows: [{ n: 5, s0: 0, s1: 0.16, lift: 0.1 }, { n: 7, s0: 0.1, s1: 0.3, lift: 0.12, spine: 0.22, spineEvery: 2, phase: 0.18 }, { n: 9, s0: 0.24, s1: 0.45, lift: 0.14, phase: 0.36 },
+      { n: 11, s0: 0.39, s1: 0.6, lift: 0.15, spine: 0.24, spineEvery: 3, phase: 0.54 }, { n: 13, s0: 0.54, s1: 0.76, lift: 0.17, phase: 0.72 }, { n: 15, s0: 0.7, s1: 0.9, lift: 0.18, phase: 0.9 }, { n: 17, s0: 0.84, s1: 1.07, lift: 0.3, spine: 0.24, spineEvery: 2, rib: 1.2, phase: 1.08 }],
+    door: { w: 1.05, spring: 2.2, top: 3.35 },
+    skirt: { y0: 4.6, y1: 0.25, n: 21 }, // a second, low band of plates round the foot (open at the door)
+    upper: 14.2,
+    spiral: { turns: 2.4, ri: 2.75, a0: 0.8, landings: [0.36, 0.68], landHalf: 0.028 },
+    windows: [{ up: 1.7, n: 6, r: 0.5, from: 0.5, to: TAU - 0.5 }], // round the altar floor; the ramp windows are added along the spiral
+    nu: 220, nv: 170,
+  },
 };
+
+/** the temple ramp: height fraction (0..1 of H1) at spiral fraction f (0..1), flat at the landings */
+export function spiralLift(S, f) {
+  let m = f;
+  for (const L of S.landings) m -= clamp(f - (L - S.landHalf), 0, 2 * S.landHalf);
+  return clamp(m / (1 - 2 * S.landHalf * S.landings.length), 0, 1);
+}
 
 /** spec: { id, type, shape?, fn, th, d, s, seed } in jelly space (shape picks the profile; default = type) */
 export function buildDistrictBuilding(spec) {
@@ -88,22 +110,40 @@ export function buildDistrictBuilding(spec) {
       windows.push({ type: 'round', th: wrap(th), y: y + (R() - 0.5) * 0.12, r: band.r * (0.9 + R() * 0.2) });
     }
   }
+  if (T.spiral) {
+    // small round windows climbing with the ramp (1.7 m above it), away from the door
+    const S = T.spiral, sweep = S.turns * TAU, H1s = T.upper * s;
+    for (let a = S.a0 + 0.9; a < S.a0 + sweep - 0.4; a += 0.95) {
+      const y = spiralLift(S, (a - S.a0) / sweep) * H1s + 1.75, th = wrap(a);
+      if (y < 4 || Math.abs(th) * 6 < 1.6 && y < 5) continue;
+      windows.push({ type: 'round', th, y, r: 0.34 + (R() - 0.5) * 0.04 });
+    }
+  }
   const openings = [door, ...windows];
 
   /* ---------------- plates */
   const tE = car.tAtY(T.eave * s), bias = R();
   const colorFn = (r, i, a) => plateColor(R, bias + (a / TAU) * 0.5 + r * 0.1);
   const lastRow = T.rows.length - 1;
-  const plates = carapacePlates(car, T.rows, tE, R, colorFn, { scale: s })
-    .filter((pl) => !(pl.row === lastRow && T.eave * s < 4 && Math.abs(wrap(pl.a)) < 0.42)); // keep the door clear
+  const rows = T.skirt ? [...T.rows, { n: T.skirt.n, s0: car.tAtY(T.skirt.y0 * s) / tE, s1: car.tAtY(T.skirt.y1 * s) / tE, lift: 0.34, spine: 0.3, spineEvery: 3, rib: 1.3, phase: 0.5, skirt: true }] : T.rows;
+  const plates = carapacePlates(car, rows, tE, R, colorFn, { scale: s })
+    .filter((pl) => !(pl.row === lastRow && T.eave * s < 4 && Math.abs(wrap(pl.a)) < 0.42)) // keep the door clear
+    .filter((pl) => !(T.skirt && pl.row === rows.length - 1 && Math.abs(wrap(pl.a)) < 0.4));
   const near = { body: [], plate: [], rib: [], ribDark: [], glass: [] };
   const far = { body: [], plate: [], rib: [], glowWarm: [] };
   const always = { paving: [], body: [], rib: [] };
 
   const PN = buildPlates(car.S, plates, { nu: 9, nv: 10, ribRadius: 0.05 * s, ribSegs: 26, ribRadial: 5 });
   near.plate.push(PN.plates); near.rib.push(...PN.ribs); near.ribDark.push(...PN.spines);
-  const PF = buildPlates(car.S, plates.map((p) => ({ ...p, spine: 0 })), { nu: 8, nv: 8, ribRadius: 0.05 * s, ribSegs: 16, ribRadial: 4 });
+  const PF = buildPlates(car.S, plates.map((p) => ({ ...p, spine: 0 })), { nu: 8, nv: 8, ribRadius: 0.05 * s, ribSegs: 10, ribRadial: 3 }); // round 7: lighter rims (halls were 16 k, guide 15 k)
   far.plate.push(PF.plates); far.rib.push(...PF.ribs);
+
+  /* ---------------- stand-in level (round 7): what another jellyfish's town looks like from 100+ m away.
+     Plates as simple curved scales (no rims or spines), a coarse shell, a plain plinth disc; ~2 k triangles a
+     building, so a whole town's stand-in stays well under the 60 k guide. */
+  const stand = { body: [], plate: [], paving: [], glowWarm: [], rib: [] };
+  stand.plate.push(buildPlates(car.S, plates.map((p) => ({ ...p, spine: 0, rib: false })), { nu: 3, nv: 3 }).plates);
+  stand.body.push(buildShell(car, { nu: T.nu ? 40 : 20, nv: spec.type === 'tower' ? 14 : T.nu ? 14 : 9, t0: Math.max(0.002, tE * 0.6) }));
 
   /* ---------------- shell */
   near.body.push(buildShell(car, { openings, nu: T.nu ?? (spec.type === 'hall' ? 150 : 128), nv: T.nv ?? (spec.type === 'tower' ? 96 : 56) }));
@@ -119,6 +159,7 @@ export function buildDistrictBuilding(spec) {
     const t = car.tAtY(op.y), c = car.S(op.th, t, -WALL / 2 - 0.02), n = car.N(op.th, t);
     const g = new THREE.CircleGeometry(op.r + 0.05, 24); g.lookAt(n); g.translate(c.x, c.y, c.z); near.glass.push(g);
     const gf = new THREE.CircleGeometry(op.r * 0.95, 14), cf = car.S(op.th, t, 0.04); gf.lookAt(n); gf.translate(cf.x, cf.y, cf.z); far.glowWarm.push(gf);
+    const gs = new THREE.CircleGeometry(op.r * 0.95, 6); gs.lookAt(n); gs.translate(cf.x, cf.y, cf.z); stand.glowWarm.push(gs);
   }
   { // far: a glowing doorway shape
     const t0 = car.tAtY(1.1), dp = car.S(0, t0, 0.05), dn = car.N(0, t0);
@@ -130,6 +171,7 @@ export function buildDistrictBuilding(spec) {
   /* ---------------- crown horn, buttress roots, brow over the door */
   near.ribDark.push(...crown(car, 1.2 * s, 0.1 * s, R));
   far.rib.push(crown(car, 1.2 * s, 0.1 * s, R)[0]);
+  stand.rib.push(crownLite(car, 1.2 * s, 0.1 * s));
   if (T.ribs) {
     // a big-span vault: great ribs rise from the plinth, between the windows, and run up under the plates
     for (let k = 0; k <= T.ribs; k++) {
@@ -142,19 +184,46 @@ export function buildDistrictBuilding(spec) {
     }
     for (const th of [-0.42, 0.42]) near.body.push(buttress(car, th, 1.4));
   } else for (const th of [0.75, -0.8, 2.0, -2.1, 3.1]) near.body.push(buttress(car, th + (R() - 0.5) * 0.3, 0.75 + s * 0.2));
+  if (T.spiral) {
+    // two great ribs twisting round the outside (half a turn apart), from the plinth to under the crown
+    // plates, with little horn spines along them: the spire reads as a twisted conch
+    const turns = 1.6, yTop = T.eave * s + 0.6;
+    for (const ph of [1.4, 1.4 + Math.PI]) {
+      const pts = [], ptsF = [], spines = [];
+      for (let i = 0; i <= 260; i++) {
+        const f = i / 260, y = lerp(0.5, yTop, f), a = ph + f * turns * TAU;
+        const p = car.S(a, car.tAtY(y), 0.2 + 0.05 * Math.sin(f * 40) + 0.25 * smoothstep(0.9, 1, f)); pts.push(p); if (i % 5 === 0) ptsF.push(p);
+        if (i % 13 === 6 && f > 0.06 && f < 0.94) { const n = car.N(a, car.tAtY(y)), up = n.clone().lerp(new THREE.Vector3(0, 1, 0), 0.45).normalize(); spines.push(tube([p, p.clone().addScaledVector(up, 0.32), p.clone().addScaledVector(up, 0.62).addScaledVector(n, 0.12)], 0.09, 5, 5, false, (q) => Math.max(0.05, 1 - q))); }
+      }
+      const w = ph > 2 ? 0.22 : 0.3;
+      near.rib.push(tube(pts, w, 520, 10, false, (t) => 1.25 - t * 0.5)); near.ribDark.push(...spines);
+      far.rib.push(tube(ptsF, w, 120, 5, false, (t) => 1.25 - t * 0.5));
+      stand.rib.push(tube(ptsF, w, 52, 3, false, (t) => 1.25 - t * 0.5));
+    }
+  }
   const brow = doorBrow(car, door, R);
   near.body.push(...brow.body); near.plate.push(brow.plates); near.rib.push(...brow.ribs);
 
   /* ---------------- plinth with a rounded lip, a curb and fan steps down to the floor */
   const plinth = buildPlinth({ car, local, toWorld, base, yaw, cx, cz, R0, s });
   always.paving.push(...plinth.paving); always.body.push(...plinth.body); always.rib.push(...plinth.rib);
+  stand.paving.push(plinth.lite);
 
   /* ---------------- the door leaf (moves) */
   const doorParts = buildDoorParts(car, door, base);
 
   /* ---------------- tower: spiral stair up the wall to an upper floor */
   let tower = null;
-  if (spec.type === 'tower') {
+  if (T.spiral) {
+    // a ramp winding several turns up the wall (the temple): ri inner edge, roAt(y) outer edge
+    const S = T.spiral, sweep = S.turns * TAU;
+    const roAt = (y) => car.radiusAt(0, y + 0.4) - WALL - 0.08;
+    const rU = car.radiusAt(0, H1 + 0.2) - WALL - 0.03;
+    tower = { spiral: S, H1, n: 0, a0: S.a0, sweep, ri: S.ri, roAt, roN: roAt(0), rU, holeF: 1, turns: Math.ceil(S.turns),
+      hAt: (f) => spiralLift(S, f) * H1,
+      // at angle th: the highest ramp height there (for the hole in the altar floor)
+      topAt: (th) => { const t0 = (((th - S.a0) % TAU) + TAU) % TAU; let k = Math.floor((sweep - t0) / TAU); return spiralLift(S, (t0 + k * TAU) / sweep) * H1; } };
+  } else if (spec.type === 'tower') {
     const n = Math.ceil(H1 / 0.19), a0 = 0.62, sweep = 5.25;
     const rAt = (y) => car.radiusAt(0, y); // radius ignoring asymmetry, for layout
     const roN = Math.min(...[0.5, 0.25, 0.75].map((f) => rAt(f * H1 + 0.6))) - WALL - 0.08;
@@ -167,7 +236,23 @@ export function buildDistrictBuilding(spec) {
   /* ---------------- walking: plinth, steps, (tower) stairs and upper floor; walls with a door gap */
   const frac = (th) => tower ? (((th - tower.a0) % TAU) + TAU) % TAU / tower.sweep : 0;
   const surfaces = [plinth.surface];
-  if (tower) {
+  if (tower?.spiral) {
+    const tw = tower;
+    // one walking surface per turn of the ramp (a point can be on several turns, one above the other)
+    for (let k = 0; k < tw.turns; k++) surfaces.push((x, z) => {
+      const L = local(x, z), t0 = (((L.th - tw.a0) % TAU) + TAU) % TAU, f = (t0 + k * TAU) / tw.sweep;
+      if (f > 1 || L.d < tw.ri - 0.05) return null;
+      const h = tw.hAt(f);
+      if (L.d > tw.roAt(h) + 0.3) return null;
+      return base + h;
+    });
+    surfaces.push((x, z) => { // the altar floor, open where the ramp comes up through it
+      const L = local(x, z);
+      if (L.d > tw.rU - 0.1) return null;
+      if (L.d > tw.ri - 0.18 && tw.topAt(L.th) > tw.H1 - 2.2 && tw.topAt(L.th) < tw.H1 - 0.05) return null;
+      return base + tw.H1;
+    });
+  } else if (tower) {
     const tw = tower;
     surfaces.push((x, z) => { // the stair band
       const L = local(x, z), f = frac(L.th);
@@ -195,7 +280,7 @@ export function buildDistrictBuilding(spec) {
   const doorPoint = toWorld(0, car.radiusAt(0, 1) + 0.3, base);
   return {
     spec, car, base, H, R0, yaw, center: new THREE.Vector3(cx, base, cz), door, windows, openings, tE, plates,
-    tower, local, toWorld, frac, near, far, always, doorParts, doorState, doorPoint,
+    tower, local, toWorld, frac, near, far, always, stand, doorParts, doorState, doorPoint,
     stepFoot: plinth.stepFoot,
     nav: { surfaces, blocked },
   };
@@ -233,6 +318,13 @@ function crown(car, len, rad, R) {
     out.push(tube([p, p.clone().addScaledVector(up, L * 0.5).addScaledVector(n, L * 0.1), p.clone().addScaledVector(up, L)], rad * 0.75, 6, 4, false, (q) => Math.max(0.05, 1 - q)));
   }
   return out;
+}
+
+// the crown horn as one thin cone-ish tube, for the stand-in
+function crownLite(car, len, rad) {
+  const top = car.S(0, 0.0, 0), pts = [];
+  for (let i = 0; i <= 3; i++) { const f = i / 3; pts.push(new THREE.Vector3(top.x + f * f * 0.25 * len, top.y - 0.15 + f * len, top.z - f * f * 0.12 * len)); }
+  return tube(pts, rad * 1.6, 4, 4, false, (t) => Math.max(0.04, 1 - t));
 }
 
 function buttress(car, th, s) {
@@ -306,7 +398,9 @@ function buildPlinth({ car, local, toWorld, base, yaw, cx, cz, R0, s }) {
     return null;
   };
   const stepFoot = stepC.clone().addScaledVector(dir, stepR[n - 1] + 0.3).setY(floorF);
-  return { paving: [top, ...steps], body: [side], rib: [tube(curb, 0.08, curb.length * 2, 6)], surface, stepFoot };
+  // stand-in plinth: a coarse disc with a short skirt (seen from another jellyfish)
+  const NL = 16, lite = gridGeometry(NL, 2, (u, v) => { const th = u * TAU, rr = Rp(th); return v < 0.5 ? toWorld(th, rr * v * 2, base) : toWorld(th, rr, lerp(base, base - 0.8, (v - 0.5) * 2)); }, { closeU: true, flip: true });
+  return { paving: [top, ...steps], body: [side], rib: [tube(curb, 0.08, curb.length * 2, 6)], surface, stepFoot, lite };
 }
 
 // the door leaf: an arch-shaped shell leaf with ribs, a glowing porthole boss and a knob,

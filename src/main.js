@@ -12,6 +12,7 @@ import { shared as chitinShared } from './materials/chitin.js';
 import { Controls, VIEWS } from './controls.js';
 import { LEVELS, initialQuality, applyQuality, AdaptiveResolution } from './quality.js';
 import { SUN_DIR } from './util.js';
+import { BELL_PROFILE } from './jellyfish.js';
 import { applyShadowPolicy } from './optimize.js';
 
 const Q = new URLSearchParams(location.search), SHOT = Q.has('shot');
@@ -24,9 +25,10 @@ async function start() {
   const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 9000);
 
   status('Painting the golden-hour sky…'); await frame();
-  if (!Q.has('noenv')) scene.environment = makeEnvironment(renderer);
+  const envTex = Q.has('noenv') ? null : makeEnvironment(renderer);
+  scene.environment = envTex;
   scene.environmentIntensity = 0.5;
-  scene.fog = new THREE.FogExp2(new THREE.Color(0.95, 0.66, 0.52), 0.0008);
+  scene.fog = new THREE.FogExp2(new THREE.Color(0.95, 0.66, 0.52), 0.0006); // round 7: thinner, the jellies are ~420 m apart
 
   // low warm sun + soft sky/cloud bounce
   const sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.68, 0.4), 4.6);
@@ -63,7 +65,8 @@ async function start() {
   status('Growing the tunnel…'); await frame();
   const tunnels = TUNNELS.map((t) => {
     const a = jellies[t.from[0]], b = jellies[t.to[0]];
-    const tn = buildTunnel({ jelly: a, th: t.from[1] }, { jelly: b, th: t.to[1] }, { seed: t.seed, colorA: a.cfg.theme.bellColor, colorB: b.cfg.theme.bellColor });
+    const tn = buildTunnel({ jelly: a, th: t.from[1] }, { jelly: b, th: t.to[1] }, { seed: t.seed, colorA: a.cfg.theme.bellColor, colorB: b.cfg.theme.bellColor, ...(t.opts || {}) });
+    tn.cfg = t;
     tn.from = a; tn.to = b; scene.add(tn.group);
     return tn;
   });
@@ -84,6 +87,7 @@ async function start() {
   const say = (msg) => { toast.textContent = msg; toast.style.display = msg && !SHOT ? 'block' : 'none'; };
   aimSun(active.group.position);
   const inBell = (j, p) => { const c = j.group.position; return Math.hypot(p.x - c.x, p.z - c.z) < 46.5 && p.y > c.y - 14 && p.y < c.y + 50; };
+  const SWAP_NEAR = 190, SWAP_MARGIN = 60;
   let switching = 0; // > 0 while a town is being built / swapped in
   const setActiveJelly = async (j) => {
     if (j === active) return;
@@ -106,43 +110,87 @@ async function start() {
     await setActiveJelly(j);
     const c = j.group.position, sp = j.cfg.spawn;
     if (how === 'walk') {
-      if (sp) { const x = c.x + Math.sin(sp.th) * sp.d, z = c.z + Math.cos(sp.th) * sp.d; walkTo(x, z, sp.th); }
-      else walkTo(c.x + 2.6, c.z + 12.5, Math.atan2(2.6, 15.5));
+      const s = spawnOf(j); walkTo(s.x, s.z, s.yaw);
     }
+  };
+  /** where walking starts in a jellyfish (keys 1 / 2 / 3): its spawn, or jelly 1's street in front of the house */
+  const spawnOf = (j) => {
+    const c = j.group.position, sp = j.cfg.spawn;
+    if (sp) return { x: c.x + Math.sin(sp.th) * sp.d, z: c.z + Math.cos(sp.th) * sp.d, yaw: sp.yaw ?? sp.th };
+    return { x: c.x + 2.6, z: c.z + 12.5, yaw: Math.atan2(2.6, 15.5) };
   };
   const pickJelly = (p) => {
     for (const j of jellies) if (inBell(j, p)) return j;
     // in a tunnel: you belong to the nearer end (the swap happens at the midpoint)
     for (const t of tunnels) { const q = t.param(p); if (q.d < 4 && q.s > 0 && q.s < 1 && Math.abs(p.y - q.y) < 6) return q.s < 0.5 ? t.from : t.to; }
-    // looking from outside: whichever jellyfish you're clearly closer to (keeps the current one when in between)
-    const d = jellies.map((j) => Math.hypot(p.x - j.group.position.x, p.z - j.group.position.z));
+    // looking (or flying) from outside: whichever jellyfish you're clearly closer to, once you're within
+    // SWAP_NEAR of it (keeps the current one when in between). Tuned for jellies ~420 m apart (round 7).
+    const d = jellies.map((j) => j.group.position.distanceTo(p));
     const k = d.indexOf(Math.min(...d)), cur = jellies.indexOf(active);
-    if (k !== cur && d[k] < 110 && d[k] < d[cur] - 25) return jellies[k];
+    if (k !== cur && d[k] < SWAP_NEAR && d[k] < d[cur] - SWAP_MARGIN) return jellies[k];
     return null;
   };
 
   const walkTo = (x, z, yaw, pitch = 0.02, y = Infinity) => { controls.setMode('walk'); controls.pos.set(x, 0, z); controls.footY = nav.groundAt(x, z, y); controls.yaw = yaw; controls.pitch = pitch; controls.eyeY = controls.footY + 1.62; };
 
-  // views of the Assembly Bell and the tunnel, worked out from where they are
-  { const J2 = jellies[1], T = tunnels[0];
-    if (J2 && T) {
-      const c = J2.group.position, mid = T.a.door.clone().lerp(T.b.door, 0.5), dir = T.b.door.clone().sub(T.a.door).setY(0).normalize(), side = new THREE.Vector3(-dir.z, 0, dir.x);
-      const up = (v, y) => v.clone().setY(v.y + y).toArray();
-      const doorDir = (th) => new THREE.Vector3(Math.sin(th), 0, Math.cos(th));
-      const sp = J2.cfg.spawn, hall = doorDir(sp.th);
+  // views of the other jellies and the tunnels, worked out from where they are (round 7: generic)
+  {
+    const up = (v, y) => v.clone().setY(v.y + y).toArray();
+    const doorDir = (th) => new THREE.Vector3(Math.sin(th), 0, Math.cos(th));
+    const tunnelViews = (T, n) => {
+      const mid = T.routeAt(0.5), dir = T.b.door.clone().sub(T.a.door).setY(0).normalize(), side = new THREE.Vector3(-dir.z, 0, dir.x);
+      const p = T.at(0.3).p, q = T.at(0.36).p;
+      VIEWS['tunnel' + n] = { label: n === 1 ? 'Tunnel' : `Tunnel ${n}`, pos: up(mid.clone().addScaledVector(side, 70).addScaledVector(dir, -50), 18), target: up(mid, 0) };
+      VIEWS['inTunnel' + n] = { label: n === 1 ? 'In the tunnel' : `In tunnel ${n}`, pos: up(p, 1.7), target: up(q, 1.3) };
+    };
+    const J2 = jellies[1];
+    if (J2) {
+      const c = J2.group.position, sp = J2.cfg.spawn, hall = doorDir(sp.th);
+      const mid = jellies[0].group.position.clone().lerp(c, 0.5), dir = c.clone().sub(jellies[0].group.position).setY(0).normalize(), side = new THREE.Vector3(-dir.z, 0, dir.x);
       Object.assign(VIEWS, {
-        jellies: { label: 'Both jellies', pos: up(mid.clone().addScaledVector(side, 150), 25), target: up(mid, -5) },
-        tunnel: { label: 'Tunnel', pos: up(mid.clone().addScaledVector(side, 16).addScaledVector(dir, -14), 4), target: up(mid, 0) },
-        inTunnel: { label: 'In the tunnel', pos: up(T.at(0.22).p, 1.7), target: up(T.at(0.6).p, 1.2) },
+        jellies: { label: 'Both jellies', pos: up(mid.clone().addScaledVector(side, 420), 70), target: up(mid, -10) },
         plaza: { label: 'Plaza', pos: up(c.clone().addScaledVector(hall, 27).addScaledVector(doorDir(sp.th + Math.PI / 2), 6), -5.5), target: up(c, -4) },
         assemblyHall: { label: 'Assembly hall', pos: up(c.clone().addScaledVector(hall, 11), -6.8), target: up(c.clone().addScaledVector(hall, -6), -7.6) },
         assembly: { label: 'Assembly Bell', pos: up(c.clone().addScaledVector(hall, 75).addScaledVector(doorDir(sp.th + Math.PI / 2), 40), 22), target: up(c, -4) },
       });
     }
+    tunnels.forEach((T, i) => tunnelViews(T, i + 1));
+    VIEWS.tunnel = VIEWS.tunnel1; VIEWS.inTunnel = VIEWS.inTunnel1; delete VIEWS.tunnel1; delete VIEWS.inTunnel1; // round 6 names
+    const J3 = jellies[2];
+    if (J3) {
+      const c = J3.group.position, sp = J3.cfg.spawn, fwd = doorDir(sp.th), sd = doorDir(sp.th + Math.PI / 2);
+      // all three from outside: from the open side of the bend, far enough to see both tunnels
+      const ctr = jellies.reduce((a, j) => a.add(j.group.position), new THREE.Vector3()).multiplyScalar(1 / jellies.length);
+      const away = ctr.clone().sub(J2.group.position).setY(0).normalize();
+      Object.assign(VIEWS, {
+        three: { label: 'Three jellies', pos: up(ctr.clone().addScaledVector(away, 760), 160), target: up(ctr, -20) },
+        templePlaza: { label: 'Temple plaza', pos: up(c.clone().addScaledVector(fwd, 30).addScaledVector(sd, 4), J3.cfg.views?.plazaY ?? -4.5), target: up(c, 2) },
+        templeInside: (() => { // on the ramp, a third of the way up, looking along the climb
+          const tb = J3.buildings.find((b) => b.tower?.spiral); if (!tb) return {};
+          const T = tb.tower, f = 0.42, th = T.a0 + f * T.sweep, r = (T.ri + T.roAt(T.hAt(f))) / 2;
+          const p = tb.toWorld(th, r, tb.base + T.hAt(f) + 1.62).add(c), q = tb.toWorld(th + 0.7, r - 0.6, tb.base + T.hAt(f + 0.04) + 1.9).add(c);
+          return { label: 'Spiral Temple (inside)', pos: p.toArray(), target: q.toArray() };
+        })(),
+        altar: (() => { const tb = J3.buildings.find((b) => b.tower?.spiral); if (!tb) return {}; const T = tb.tower;
+          return { label: 'Temple altar', pos: tb.toWorld(0.35, T.rU - 1.4, tb.base + T.H1 + 1.65).add(c).toArray(), target: tb.toWorld(Math.PI, 0.6, tb.base + T.H1 + 1.0).add(c).toArray() }; })(),
+        temple: { label: 'Temple (outside)', pos: up(c.clone().addScaledVector(fwd, 80).addScaledVector(sd, -45), 20), target: up(c, 6) },
+      });
+      for (const k of ['templeInside', 'altar']) if (!VIEWS[k].pos) delete VIEWS[k];
+    }
   }
 
   const post = new Post(renderer, scene, camera);
   const controls = new Controls(camera, renderer.domElement, nav);
+  // walking on a swaying tunnel floor: the eye rides the same sway as the vertex shader
+  controls.ride = (x, z, fy, tt) => { for (const T of tunnels) { const r = T.rideAt(x, z, fy, tt); if (r) return r; } return null; };
+  controls.fallbackSpawn = () => spawnOf(active);
+  // flying: no passing in through a bell wall; the way into a jellyfish is through an iris doorway
+  // (a tunnel mouth) or a jump key. Flying out is fine.
+  const BELL = BELL_PROFILE, BODY_BOTTOM = -38;
+  const bellR = (y) => { if (y < -6.5) return 45 * Math.sqrt(Math.max(0, 1 - ((y + 6.5) / (BODY_BOTTOM + 6.5)) ** 2)); for (let i = 0; i < BELL.length - 1; i++) { const [r0, y0] = BELL[i], [r1, y1] = BELL[i + 1]; if (y <= y1) return r0 + (r1 - r0) * Math.max(0, (y - y0) / (y1 - y0)); } return 0; };
+  const insideBell = (j, p) => { const c = j.group.position, y = p.y - c.y; return y > BODY_BOTTOM && y < 49 && Math.hypot(p.x - c.x, p.z - c.z) < bellR(y) + 0.6; };
+  const nearDoor = (p) => tunnels.some((T) => T.doors.some((d) => d.ctr.distanceTo(p) < 3.2));
+  controls.flyBlocked = (a, b) => jellies.some((j) => !insideBell(j, a) && insideBell(j, b) && !nearDoor(b));
   let quality = initialQuality(Q);
   const jellyfish = { setTentacleFraction: (f) => { backdrop.setTentacleFraction(f); for (const j of jellies) j.setTentacleFraction(f); } };
   const qctx = { renderer, post, sun, jellyfish, clouds };
@@ -158,7 +206,7 @@ async function start() {
   for (const [k, v] of Object.entries(VIEWS)) {
     const b = document.createElement('button'); b.textContent = v.label; b.onclick = () => controls.setView(k); views.appendChild(b);
   }
-  // jump between jellyfish: buttons, and keys 1 / 2
+  // jump between jellyfish: buttons and number keys, made from the JELLIES list
   { const box = document.createElement('div'); box.className = 'panel';
     box.innerHTML = '<h2>Jellyfish</h2><div class="row" id="jellyRow"></div>';
     views.parentElement.after(box);
@@ -172,17 +220,27 @@ async function start() {
     const b = document.createElement('button'); b.textContent = L.label; b.onclick = () => { setQuality(k); refresh(); };
     qbox.appendChild(b); qButtons[k] = b;
   }
-  const modeBtn = document.getElementById('mode');
-  modeBtn.onclick = () => controls.toggle();
+  // camera modes: three buttons (F / Tab cycles them)
+  const modeBox = document.getElementById('mode').parentElement;
+  modeBox.innerHTML = '<div class="row" id="modes"></div>';
+  const modeBtns = {};
+  for (const [m, label] of [['orbit', 'Orbit'], ['fly', 'Fly'], ['walk', 'Walk']]) {
+    const b = document.createElement('button'); b.textContent = label; b.className = 'modeBtn'; b.onclick = () => controls.setMode(m);
+    modeBox.querySelector('#modes').appendChild(b); modeBtns[m] = b;
+  }
   const hint = document.getElementById('hint');
+  const keysN = jellies.map((_, i) => i + 1).join(' / ');
   function refresh() {
     for (const [k, b] of Object.entries(qButtons)) b.classList.toggle('on', k === quality);
-    const walk = controls.mode === 'walk';
-    modeBtn.textContent = walk ? 'Orbit view (F)' : 'Walk in (F)';
-    hint.innerHTML = walk
-      ? '<b>Walking</b> · W A S D to move · Shift to run · click to look with the mouse (Esc frees it) · or drag to look · F for orbit view · 1 / 2 to jump between jellyfish · P for stats'
-      : '<b>Orbit</b> · drag to orbit · scroll to zoom · right-drag to pan · F to walk in · 1 / 2 to jump between jellyfish · P for stats';
-    document.body.classList.toggle('walking', walk);
+    for (const [k, b] of Object.entries(modeBtns)) b.classList.toggle('on', k === controls.mode);
+    const m = controls.mode;
+    hint.innerHTML = (m === 'walk'
+      ? '<b>Walk</b> · W A S D to move · Shift to run · click to look with the mouse (Esc frees it) or drag to look'
+      : m === 'fly'
+        ? '<b>Fly</b> · W A S D to fly · Space / E up · Q / Ctrl down · Shift faster · click to look with the mouse (Esc frees it) or drag'
+        : '<b>Orbit</b> · drag to orbit · scroll to zoom · right-drag or arrow keys to move around')
+      + ` · <b>F</b> next mode (Orbit → Fly → Walk) · ${keysN} jump to a jellyfish · P stats`;
+    document.body.classList.toggle('walking', m !== 'orbit');
   }
   controls.onChange = refresh;
   refresh();
@@ -226,7 +284,7 @@ async function start() {
   let wasInside = null;
   function tick(dt) {
     t += dt;
-    controls.update(dt);
+    controls.update(dt, t);
     // which jellyfish are you in? (swap towns when it changes; inside a tunnel, at the midpoint)
     const want = pickJelly(camera.position);
     if (want && want !== active) setActiveJelly(want);
@@ -255,7 +313,8 @@ async function start() {
     ready: () => true,
     view: (k) => controls.setView(k, true),
     cam: (x, y, z, tx, ty, tz) => { controls.setMode('orbit'); camera.position.set(x, y, z); controls.orbit.target.set(tx, ty, tz); controls.orbit.update(); },
-    walk: (x, z, yaw, pitch = 0, y = Infinity) => { controls.setMode('walk'); controls.pos.set(x, 0, z); controls.footY = nav.groundAt(x, z, y); controls.yaw = yaw; controls.pitch = pitch; controls.eyeY = controls.footY + 1.62; },
+    walk: (x, z, yaw, pitch = 0, y = Infinity) => walkTo(x, z, yaw, pitch, y),
+    fly: (x, y, z, yaw, pitch = 0) => { controls.setMode('fly'); controls.pos.set(x, y, z); controls.vel.set(0, 0, 0); controls.yaw = yaw; controls.pitch = pitch; },
     quality: (k) => { setQuality(k); refresh(); },
     info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, programs: renderer.info.programs.length, textures: renderer.info.memory.textures, lights: countLights() }),
     gpu: () => gpuName,
@@ -269,14 +328,30 @@ async function start() {
       }
       return null;
     },
-    interiorStats: () => jellies.flatMap((j) => j.interiors.slots.filter((s) => s.interior).map((s) => ({ id: s.id, ms: Math.round(s.buildMs || 0), ...(s.interior.stats || {}) }))),
+    interiorStats: () => jellies.flatMap((j) => j.interiors.slots.filter((s) => s.interior).map((s) => ({ id: s.id, ms: Math.round(s.buildMs || 0), slices: s.slices, maxSlice: Math.round(s.maxSliceMs || 0), ...(s.interior.stats || {}) }))),
     activeInterior: () => active.interiors.active?.id ?? null,
     activeJelly: () => jellies.indexOf(active),
     switching: () => switching > 0,
     setYaw: (y) => { controls.yaw = y; },
+    controls,
     gotoJelly: (i, how) => gotoJelly(i, how),
     ensureTown: async (i) => { const j = jellies[i]; if (!j.townReady) { await setActiveJelly(j); } return true; },
     tunnels,
+    /** tools: switch parts of the picture off to find which pass a visual problem belongs to */
+    setVariant: (v) => {
+      sun.castShadow = v !== 'noshadow' && !Q.has('noshadow');
+      post.setLevel(v === 'nopost' ? 'off' : LEVELS[quality].post);
+      if (v === 'noao') post.ao.enabled = false;
+      scene.environment = v === 'noenv' ? null : envTex;
+      renderer.shadowMap.needsUpdate = true;
+    },
+    /** tools: how much does the frame change if the sun's shadow map is redrawn now? (0 = not stale) */
+    staleCheck: async () => {
+      const grab = async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); const c = document.createElement('canvas'); c.width = 320; c.height = 180; const g = c.getContext('2d'); g.drawImage(renderer.domElement, 0, 0, 320, 180); return g.getImageData(0, 0, 320, 180).data; };
+      const d = (a, b) => { let s = 0; for (let i = 0; i < a.length; i += 4) s += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return s / (a.length / 4) / 3; };
+      const a = await grab(), a2 = await grab(); renderer.shadowMap.needsUpdate = true; const b = await grab();
+      return Math.max(0, d(a2, b) - d(a, a2)); // change from the redraw, minus the frame-to-frame noise (animation)
+    },
     jellies, nav, scene, camera, house: J1.house, interior: J1.heroInterior, platform: J1.platform, post, renderer,
   };
 }

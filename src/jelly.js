@@ -11,10 +11,10 @@ import * as THREE from 'three';
 import { makeTownJelly } from './jellyfish.js';
 import { buildPlatform } from './platform.js';
 import { buildDistrict, buildDistrictBuildings, buildDistrictStandIn } from './district.js';
-import { buildStreets, rampGap } from './streets.js';
+import { buildStreetsSteps, rampGap } from './streets.js';
 import { buildChitinHouse } from './buildings/chitinHouse.js';
 import { buildChitinInterior } from './buildings/chitinInterior.js';
-import { buildDistrictInterior } from './buildings/districtInteriors.js';
+import { buildDistrictInteriorSteps } from './buildings/districtInteriors.js';
 import { InteriorManager } from './interiors.js';
 import { circleBlockers } from './nav.js';
 import { applyShadowPolicy } from './optimize.js';
@@ -67,8 +67,9 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
   for (const b of buildings) {
     interiors.add({
       id: b.spec.id, b, center: b.center.clone().setY(b.base + 1.6), range: Math.min(20, b.R0 + 7.5) + Math.max(0, b.R0 - 6),
-      build: () => {
-        const it = buildDistrictInterior(b); furniture.push(...it.blockers);
+      // built in slices over several frames (see InteriorManager); build() runs all the slices at once
+      steps: function* () {
+        const it = yield* buildDistrictInteriorSteps(b); furniture.push(...it.blockers);
         if (it.nav) { extra.surfaces.push(it.nav.surface); extra.blockers.push(it.nav.blocked); }
         return it;
       },
@@ -100,7 +101,11 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
     district = buildDistrict(buildings);
     group.add(district.group);
     await fr();
-    streets = buildStreets({ ramp: cfg.ramp ?? null, ring: cfg.ring ?? null, plaza: cfg.plaza ?? null, exits, buildings, seed: cfg.seed + 6 });
+    { // laid in slices, a frame each (round 7: was one ~130 ms frame)
+      const it = buildStreetsSteps({ ramp: cfg.ramp ?? null, ring: cfg.ring ?? null, plaza: cfg.plaza ?? null, exits, buildings, seed: cfg.seed + 6 });
+      let r; while (!(r = it.next()).done) await fr();
+      streets = r.value;
+    }
     group.add(streets.group);
     applyShadowPolicy(district.group); applyShadowPolicy(streets.group);
     streetSmall.push(...[streets.group.getObjectByName('streetProps'), streets.group.getObjectByName('glowSprites')].filter(Boolean));

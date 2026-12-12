@@ -27,9 +27,16 @@ export class Post {
     composer.addPass(new RenderPass(scene, camera));
     this.ao = new N8AOPostPass(scene, camera, innerWidth, innerHeight);
     Object.assign(this.ao.configuration, {
-      aoRadius: 1.4, distanceFalloff: 1.0, intensity: 2.2, aoSamples: 10, denoiseSamples: 6, denoiseRadius: 8,
+      aoRadius: 0.6, distanceFalloff: 0.5, intensity: 2.0, aoSamples: 10, denoiseSamples: 6, denoiseRadius: 8,
       color: new THREE.Color(0.05, 0.03, 0.03), gammaCorrection: false, halfRes: false,
     });
+    // Round 7 moving-shadow fix: N8AO's "transparency aware" mode (switched on by itself whenever the scene
+    // has anything see-through) re-draws every transparent object twice more each frame and fades the AO
+    // under them by their alpha. Our glow halos, membranes and tentacles are additive or nearly clear, so
+    // this cut hard squares and soft blobs out of the AO that slid across floors as the camera moved.
+    // AO from solid things only is what we want; it is also two fewer scene renders a frame on High.
+    this.ao.configuration.transparencyAware = false;
+    this.ao.autoDetectTransparency = false;
     composer.addPass(this.ao);
     // only genuinely bright things bloom (lamp cores just touch it, fire blooms properly; see GLOW in
     // src/materials/library.js); a tighter radius keeps it a glow round the lamp, not a haze over the room

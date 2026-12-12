@@ -6,13 +6,17 @@ import { chromium } from 'playwright-core';
 const label = process.argv[2] || 'run';
 const base = process.env.URL || 'http://127.0.0.1:5210/';
 const W = +(process.env.W || 1536), H = +(process.env.H || 760), DPR = +(process.env.DPR || 2.5);
-const VIEWS = (process.env.VIEWS || 'wide,front,interior,bed,town,streets,hall,tower').split(',');
+// default list (round 7): the round 6 views plus jelly 3, tunnel 2, the temple and its shrines
+const VIEWS = (process.env.VIEWS || 'wide,front,interior,town,streets,hall,tower,jellies,three,tunnel,inTunnel,tunnel2,inTunnel2,plaza,assembly,assemblyHall,gallery,council,temple,templePlaza,climb,altar,offering,bellringer,pilgrims,censers,tidewatch').split(',');
 const QS = (process.env.QS || 'low,medium,high').split(',');
 const SECS = +(process.env.SECS || 3);
 // the bed view: standing in the main room looking through the arch into the sleeping pod
 const SPECIAL = { bed: { walk: [0.3, -2.4, -1.18, -0.2] }, hall: { inside: 'hearth' }, tower: { inside: 'stargazer' },
   // round 6: the Assembly Bell (jelly 2) and the tunnel
-  gallery: { gallery: 'assembly' }, council: { inside: 'council' } };
+  gallery: { gallery: 'assembly' }, council: { inside: 'council' },
+  // round 7: the Temple of the Tide (jelly 3): the shrines from just inside their doors, climbing the spiral
+  offering: { inside: 'offering' }, bellringer: { inside: 'bellringer' }, pilgrims: { inside: 'pilgrims' }, censers: { inside: 'censers' }, tidewatch: { inside: 'tidewatch' },
+  climb: { climb: 0.45 } };
 
 const browser = await chromium.launch({
   channel: process.env.CHANNEL || 'msedge', headless: true,
@@ -43,6 +47,12 @@ for (const q of QS) {
       const vx = (dx - cx) / l, vz = (dz - cz) / l;
       window.__app.walk(cx - vx * 12.2 + vz * 2, cz - vz * 12.2 - vx * 2, Math.atan2(-vx, -vz) + 0.15, -0.12, b.base + 2.6);
     }, sp.gallery);
+    else if (sp?.climb) await page.evaluate((f) => { // on the temple's spiral ramp, looking up the climb
+      const j = window.__app.jellies[2], b = j.buildings.find((x) => x.tower?.spiral), T = b.tower, o = j.group.position;
+      const at = (f, dr = 0, dth = 0) => b.toWorld(T.a0 + f * T.sweep + dth, (T.ri + T.roAt(T.hAt(f))) / 2 + dr, b.base + T.hAt(f)).add(o);
+      const p = at(f), q = at(f + 0.05, -0.4, 0.2);
+      window.__app.walk(p.x, p.z, Math.atan2(-(q.x - p.x), -(q.z - p.z)), 0.12, p.y + 0.3);
+    }, sp.climb);
     else await page.evaluate((k) => window.__app.view(k), v);
     await page.waitForFunction(() => window.__app.switching?.() !== true, null, { timeout: 60000 }); // a jelly's town still building
     await page.waitForTimeout(1500); // let shaders compile and shadows settle

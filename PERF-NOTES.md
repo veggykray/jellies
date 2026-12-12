@@ -286,3 +286,107 @@ town costs one frame of about 135 ms. Arriving on the plaza, the nearest rooms a
 (0.1–0.2 s each, as in round 5). Building rooms in slices over several frames is still the main next step for
 smoothness.
 
+
+## Round 7: the Temple of the Tide, long see-through tunnels, the ghost-shadow fix
+
+### The moving "ghost shadows" (fixed)
+- **What they were:** soft dark or light rectangles that slid across floors, pools and walls as the camera
+  moved, mostly round lamps, sconces and over water. They showed on High at Steve's real resolution
+  (3840×1900), and not in the small headless shots.
+- **Evidence:** a new check (`__app.staleCheck()`) redraws the sun's shadow map at every step and compares
+  the frames: the difference was 0.00 everywhere, so the shadow map was never stale. Turning off only the
+  ambient-occlusion pass (N8AO) made the blocks vanish, and they never appeared on Medium (which has no AO).
+- **Cause:** N8AO switches on a "transparency aware" mode by itself when the scene has transparent objects.
+  It re-draws them into extra buffers and fades the shading by their alpha. Every glow halo (a flat square
+  sprite) and additive glow wrote full alpha over its whole square, so the shading was cut out in squares
+  that moved with the view. The large AO radius also left soft dark "echo" blobs round rims.
+- **Fix:** transparency-aware mode and its auto-detection off (`src/renderer.js`); glow sprites and additive
+  meshes are tagged so AO treats them as opaque (`aoSafe()` in `src/optimize.js`, applied to streets, towns
+  and every interior as it's built); AO radius 1.4 → 0.6 and distance falloff 1.0 → 0.5. As a bonus, High
+  no longer draws the scene's transparent objects two extra times every frame.
+- **Proof:** `node tools/shadowcheck.mjs shots/round7/shadows "" all` with `Q=medium` and `Q=high`: 5-step
+  moving-camera sequences in the Assembly Hall, the Assembly plaza, two Chitin Quarter rooms (Nursery,
+  Hearth Hall), the hero house, tunnel 1, the temple and the temple plaza. No blocks in any frame; the
+  stale-shadow difference stays at 0.00–0.06 (output in shots/round7/shadows/shadowcheck.txt). Before/after
+  crops of Steve's spot: shots/round7/shadows/BEFORE-… and AFTER-assembly-hall-high-crop.png.
+
+### Tidy-up
+| | Round 6 | Round 7 | Guide |
+|---|---|---|---|
+| Assembly Bell stand-in | 5 calls / 128 k | 5 / 10.7 k | ≤ 8 / ≤ 60 k |
+| Chitin Quarter stand-in | 5 / 163 k | 5 / 13.4 k | ≤ 8 / ≤ 60 k |
+| Temple of the Tide stand-in | (new) | 5 / 9.2 k | ≤ 8 / ≤ 60 k |
+| A tunnel (near) | 12 / 55 k (140 m) | 5 / 39 k (~330 m long) | ≤ 6 / ≤ 40 k |
+| Hall far level | 16 k | 13 k | ≤ 15 k |
+
+- Stand-ins now use their own lighter level (simple curved scales without rims or spines, a coarse shell, a
+  plain plinth), ~1–2 k triangles a building.
+- The tunnel is now 5 meshes: inside skin, outside skin, one shell mesh (every hoop, bead, jetty and iris
+  frame), the iris petals (one instanced mesh for both doors) and the tendrils.
+- **Rooms build in slices.** The room builders are generators that pause between pieces (shell ceiling, each
+  band of the wall, the recipe's sections, dressing, the final merge). The interior manager runs about
+  12 ms of slices a frame while you approach. The window-cutting test in `buildShell` was also made much
+  cheaper (it now rejects most cells with a height check), which by itself cut the temple's room from
+  0.53 s to 0.09 s and tower rooms from ~0.27 s to ~0.07 s. Longest single slice now: 20–40 ms
+  (the Assembly Hall's recipe ~76 ms); before, a whole room was one block of 0.1–0.8 s.
+- **Town builds in slices.** A town's streets are laid over several frames (one piece per frame). The worst
+  frame when a town is first built dropped from ~181 ms to ~78 ms.
+
+### Costs measured on their own (Medium; shots/round7/measure-part-e.txt)
+| Part | Draw calls | Triangles | Guide |
+|---|---|---|---|
+| A jellyfish (bell, body, stalk, tentacles) | 12 | 113 k | (part of the in-jelly ≤ 170 / 1.1 M) |
+| Stand-ins: Chitin Quarter / Assembly Bell / Temple | 5 / 5 / 5 | 13.4 k / 10.7 k / 9.2 k | ≤ 8 / ≤ 60 k |
+| Tunnel 1 (352 m door to door, 331 m of tube) | 5 | 39.1 k | ≤ 6 / ≤ 40 k |
+| Tunnel 2 (358 m, 337 m of tube) | 5 | 39.5 k | ≤ 6 / ≤ 40 k |
+| Spiral Temple interior | 29 | 216 k | ≤ 60 / ≤ 250 k |
+| Shrines: Offering / Bell-Ringer / Pilgrims / Censers / Tide-Watcher | 31 / 26 / 30 / 20 / 26 | 115 k / 123 k / 132 k / 95 k / 123 k | ≤ 60 / ≤ 250 k |
+
+### Frame rate (`node tools/perf.mjs`, Medium; full output in shots/round7/perf-r7-medium.txt, round 7 start in perf-r7-before-medium.txt)
+The laptop GPU's speed wandered a lot between runs this round (the same view measured 345 fps in one run and
+208 in the next), so compare the draw calls and triangles; every view stayed well above 60 fps in every run.
+
+| View | fps | frame ms | draw calls | triangles | start of round 7 |
+|---|---|---|---|---|---|
+| wide | 208 | 4.8 | 135 | 913 k | 143 / 999 k |
+| front | 156 | 6.4 | 201 | 1445 k | 199 / 1399 k |
+| interior | 200 | 5.0 | 158 | 1031 k | 156 / 960 k |
+| town | 200 | 5.0 | 123 | 994 k | 121 / 947 k |
+| streets | 227 | 4.4 | 108 | 1053 k | 106 / 999 k |
+| hall (Hearth Hall) | 192 | 5.2 | 122 | 955 k | 120 / 900 k |
+| tower (Stargazer) | 213 | 4.7 | 119 | 965 k | 117 / 854 k |
+| both jellies | 200 | 5.0 | 152 | 978 k | 152 / 1054 k |
+| three jellies | 185 | 5.4 | 169 | 1042 k | new |
+| tunnel 1 (outside) | 370 | 2.7 | 84 | 371 k | 85 / 427 k |
+| in tunnel 1 | 370 | 2.7 | 86 | 398 k | 70 / 389 k |
+| tunnel 2 (outside) | 455 | 2.2 | 69 | 332 k | new |
+| in tunnel 2 | 400 | 2.5 | 69 | 332 k | new |
+| Assembly plaza | 159 | 6.3 | 83 | 601 k | 80 / 546 k |
+| Assembly Bell (outside) | 152 | 6.6 | 75 | 478 k | 90 / 473 k |
+| Assembly Hall (inside) | 133 | 7.5 | 105 | 817 k | 102 / 758 k |
+| Assembly Hall gallery | 105 | 9.5 | 189 | 1369 k | 175 / 1428 k |
+| Council House | 128 | 7.8 | 110 | 895 k | 91 / 769 k |
+| Temple (outside) | 164 | 6.1 | 77 | 482 k | new |
+| Temple plaza | 159 | 6.3 | 85 | 788 k | new |
+| climbing the spiral | 152 | 6.6 | 97 | 878 k | new |
+| temple altar | 127 | 7.9 | 94 | 767 k | new |
+| Offering Shrine | 112 | 8.9 | 194 | 1316 k | new |
+| Bell-Ringer's Pod | 110 | 9.1 | 114 | 891 k | new |
+| Pilgrims' Rest | 244 | 4.1 | 108 | 869 k | new |
+| Censer Store | 294 | 3.4 | 89 | 832 k | new |
+| Tide-Watcher's Hut | 312 | 3.2 | 84 | 657 k | new |
+
+Worst view: **201 draw calls** and **1.45 M triangles** (the hero-house front view; budget 250 / 1.5 M).
+Before the tunnel trim it was 1.51 M, just over: the long tunnels are what pushed it, and trimming them to the
+40 k guide brought it back under.
+
+### Walking the tunnels (`node tools/tunnelwalk.mjs`, Medium; shots/round7/tunnelwalk-*.txt)
+| Walk | Time (running) | Town swap at | Biggest sway the eye rides | Worst frame in the tube |
+|---|---|---|---|---|
+| Tunnel 1, jelly 1 → 2 | 60 s | the midpoint (s = 0.50) | 1.37 m | ~27 ms |
+| Tunnel 1, jelly 2 → 1 | 60 s | s = 0.50 | 1.37 m | ~83 ms (at the swap) |
+| Tunnel 2, jelly 2 → 3 | 61 s | s = 0.51 | 1.60 m | ~30 ms |
+| Tunnel 2, jelly 3 → 2 | 61 s | s = 0.50 | 1.56 m | ~30 ms |
+
+Still left: one frame of ~0.2–0.26 s about 10 m after stepping off a tunnel into a jellyfish you haven't been in
+before (the first-time shader set-up for that town's buildings); after that it's smooth.

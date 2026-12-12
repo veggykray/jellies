@@ -78,12 +78,23 @@ function wallSpace(car, op, th, y) {
 
 // Core shell surface from t0..t1 at offset `off` along the normal, with openings removed.
 export function buildShell(car, { t0 = 0.002, t1 = 1, off = 0, inner = false, openings = [], skip = null, nu = 160, nv = 90, uvScale = null } = {}) {
-  const tests = openings.map((op) => ({ op, f: openingTest(op) }));
+  // round 7: each opening's height range and wall radius are worked out once, so most cells are
+  // rejected by a cheap height test (tall rooms with many windows were taking ~0.5 s here)
+  const tests = openings.map((op) => ({
+    op, f: openingTest(op), R: car.radiusAt(op.th, op.type === 'round' ? op.y : op.spring),
+    y0: op.type === 'round' ? op.y - op.r : -1, y1: op.type === 'round' ? op.y + op.r : op.top,
+  }));
   return gridGeometry(nu, nv, (u, v) => car.S(u * TAU, lerp(t0, t1, v), off), {
     flip: inner, closeU: true, uvScale: uvScale || [nu / 16, nv / 16],
     skip: (u, v, c) => {
-      const L = car.local(c);
-      for (const { op, f } of tests) if (f(wallSpace(car, op, L.th, L.y), L.y)) return true;
+      if (tests.length) {
+        const L = car.local(c);
+        for (const T of tests) {
+          if (L.y < T.y0 || L.y > T.y1) continue;
+          let d = L.th - T.op.th; d = Math.atan2(Math.sin(d), Math.cos(d));
+          if (T.f(d * T.R, L.y)) return true;
+        }
+      }
       return skip ? skip(c) : false;
     },
   });

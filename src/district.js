@@ -42,7 +42,8 @@ export function buildDistrictStandIn(buildings) {
   const M = materials();
   const MAT = { body: M.body, plate: M.plate, rib: M.rib, paving: M.paving, glowWarm: M.glowWarm };
   const lists = {};
-  for (const b of buildings) for (const level of ['always', 'far']) for (const [mat, list] of Object.entries(b[level])) (lists[mat] ||= []).push(...list);
+  // round 7: each building's dedicated stand-in level (~2 k triangles), not its far level + plinth
+  for (const b of buildings) for (const [mat, list] of Object.entries(b.stand)) (lists[mat] ||= []).push(...list);
   const group = new THREE.Group(); group.name = 'districtStandIn';
   for (const [mat, list] of Object.entries(lists)) {
     if (!list.length || !MAT[mat]) continue;
@@ -120,7 +121,7 @@ export function buildDistrict(specs) {
       let changed = false;
       buildings.forEach((b, i) => {
         const S = state[i];
-        const d = _c.copy(b.center).sub(camLocal).length(), pad = Math.max(0, b.R0 + NEAR_PAD - NEAR_IN);
+        const d = _c.copy(b.center).sub(camLocal).length(), pad = Math.max(0, b.R0 + NEAR_PAD - NEAR_IN, (b.H - 12) * 0.6); // (tall spires too)
         if (!S.near && d < NEAR_IN + pad && camLocal.y < LOW_IN) { setNear(i, true); changed = true; }
         else if (S.near && (d > NEAR_OUT + pad || camLocal.y > LOW_OUT)) { setNear(i, false); changed = true; }
         // doors open when you come close (from inside too)

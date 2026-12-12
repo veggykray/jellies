@@ -71,6 +71,10 @@ export function kitMaterials() {
     // see a living egg-lamp with a surface, not a smooth white ball
     egg: glowCore(new THREE.MeshStandardMaterial({ name: 'lampEgg', color: new THREE.Color(0.4, 0.26, 0.15), roughness: 0.35,
       emissive: new THREE.Color(1.0, 0.52, 0.2), emissiveMap: eggVeinTexture(), emissiveIntensity: GLOW.lamp * 1.15 }), { rim: 0.25, power: 1.2 }),
+    // temple wall frescos (round 7): faint silver-violet vein patterns glowing in the shell, at the shared
+    // subtle level (dimmed further by the dark base, so they read as patterns, not lamps)
+    fresco: new THREE.MeshStandardMaterial({ name: 'kitFresco', color: new THREE.Color(0.1, 0.07, 0.14), roughness: 0.35, metalness: 0.3, emissive: new THREE.Color(0.2, 0.19, 0.36),
+      emissiveMap: rep(membraneTexture(512), 2, 3), emissiveIntensity: GLOW.subtle, side: THREE.DoubleSide, envMapIntensity: 0.4 }),
     stem: new THREE.MeshStandardMaterial({ name: 'plantStem2', color: new THREE.Color(0.12, 0.3, 0.22), roughness: 0.6, emissive: new THREE.Color(0.02, 0.12, 0.1) }),
   };
   return KM;
@@ -188,12 +192,26 @@ export class RoomKit {
 /* ================================================================== the room itself */
 
 /** inner shell (glowing plate ceiling + ribbed plate walls), floor, rafters, skirting and cornice */
-export function shellRoom(k, { wallTop = 2.6 } = {}) {
+export function shellRoom(k, opts) { const it = shellRoomSteps(k, opts); while (!it.next().done); }
+
+/** the same in slices (round 7): yields after the ceiling, after each band of the wall, and at the end */
+export function* shellRoomSteps(k, { wallTop = 2.6 } = {}) {
   const b = k.b, car = b.car;
   const tSplit = car.tAtY(Math.min(wallTop, b.H - 0.5));
   const n = b.spec.type === 'hall' ? 260 : 220;
-  k.add('ceiling', buildShell(car, { t0: 0.002, t1: tSplit, off: -WALL, inner: true, nu: n, nv: b.spec.type === 'tower' ? 50 : 30, uvScale: [1, 1] }));
-  k.add('wall', buildShell(car, { t0: tSplit, t1: 1, off: -WALL, inner: true, openings: b.openings, nu: n, nv: b.spec.type === 'tower' ? 64 : 34, uvScale: [1, 1] }));
+  // very tall rooms (the temple) repeat the wall texture up the height instead of stretching it
+  const vRep = wallTop > 8 ? Math.round(wallTop / 3.2) : 1, tall = wallTop > 8;
+  k.add('ceiling', buildShell(car, { t0: 0.002, t1: tSplit, off: -WALL, inner: true, nu: n, nv: tall ? 90 : b.spec.type === 'tower' ? 50 : 30, uvScale: [tall ? 3 : 1, tall ? Math.round((b.H - wallTop) / 3.2) : 1] }));
+  yield;
+  { // the wall in bands (the same grid, cut into a few slices; the texture runs on across the joins)
+    const nvW = tall ? 200 : b.spec.type === 'tower' ? 64 : 34, B = tall ? 5 : b.spec.type === 'tower' ? 2 : 1;
+    for (let i = 0; i < B; i++) {
+      const g = buildShell(car, { t0: lerp(tSplit, 1, i / B), t1: lerp(tSplit, 1, (i + 1) / B), off: -WALL, inner: true, openings: b.openings, nu: n, nv: nvW / B, uvScale: [tall ? 3 : 1, vRep / B] });
+      const uv = g.attributes.uv; for (let j = 0; j < uv.count; j++) uv.setY(j, uv.getY(j) + (i * vRep) / B);
+      k.add('wall', g);
+      yield;
+    }
+  }
   // inner reveal rings round the windows (hide the stepped edge of the cut and frame the view)
   for (const op of b.openings) {
     if (op.type !== 'round') continue;
@@ -235,6 +253,7 @@ export function shellRoom(k, { wallTop = 2.6 } = {}) {
     for (let i = 0; i <= 160; i++) { const th = (i / 160) * TAU; if (opAt(th, y)) { flush(); continue; } run.push(car.S(th, car.tAtY(y), -WALL - 0.02)); }
     flush();
   }
+  yield;
 }
 
 /** tower: spiral stair round the wall up to an upper floor with a railed stairwell */
