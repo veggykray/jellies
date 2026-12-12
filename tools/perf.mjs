@@ -7,7 +7,7 @@ const label = process.argv[2] || 'run';
 const base = process.env.URL || 'http://127.0.0.1:5210/';
 const W = +(process.env.W || 1536), H = +(process.env.H || 760), DPR = +(process.env.DPR || 2.5);
 // default list (round 7): the round 6 views plus jelly 3, tunnel 2, the temple and its shrines
-const VIEWS = (process.env.VIEWS || 'wide,front,interior,town,streets,hall,tower,jellies,three,tunnel,inTunnel,tunnel2,inTunnel2,plaza,assembly,assemblyHall,gallery,council,temple,templePlaza,climb,altar,offering,bellringer,pilgrims,censers,tidewatch').split(',');
+const VIEWS = (process.env.VIEWS || 'wide,front,interior,town,streets,hall,tower,jellies,all,tunnel,inTunnel,tunnel2,inTunnel2,plaza,assembly,assemblyHall,gallery,council,temple,templePlaza,climb,altar,offering,bellringer,pilgrims,censers,tidewatch,tunnel3,inTunnel3,playPlaza,playFrame,playground,ballpitHall,puppet,snacks,familya,familyb,minders,toyshop').split(',');
 const QS = (process.env.QS || 'low,medium,high').split(',');
 const SECS = +(process.env.SECS || 3);
 // the bed view: standing in the main room looking through the arch into the sleeping pod
@@ -16,7 +16,9 @@ const SPECIAL = { bed: { walk: [0.3, -2.4, -1.18, -0.2] }, hall: { inside: 'hear
   gallery: { gallery: 'assembly' }, council: { inside: 'council' },
   // round 7: the Temple of the Tide (jelly 3): the shrines from just inside their doors, climbing the spiral
   offering: { inside: 'offering' }, bellringer: { inside: 'bellringer' }, pilgrims: { inside: 'pilgrims' }, censers: { inside: 'censers' }, tidewatch: { inside: 'tidewatch' },
-  climb: { climb: 0.45 } };
+  climb: { climb: 0.45 },
+  // round 8: the Playground Bell's rooms
+  puppet: { inside: 'puppet' }, snacks: { inside: 'snacks' }, familya: { inside: 'familya' }, familyb: { inside: 'familyb' }, minders: { inside: 'minders' }, toyshop: { inside: 'toyshop' } };
 
 const browser = await chromium.launch({
   channel: process.env.CHANNEL || 'msedge', headless: true,

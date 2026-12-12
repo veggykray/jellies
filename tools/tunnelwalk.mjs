@@ -22,7 +22,7 @@ await page.evaluate(async ([ti, back]) => {
   const loop = () => { const n = performance.now(), dt = n - last; window.__ft.push(dt); last = n;
     // round 8: note every long frame with where you were and whether new shader programs appeared
     const pr = window.__app.renderer.info.programs.length;
-    if (dt > 45) { const A = window.__app, c = A.camera.position; window.__long.push({ ms: Math.round(dt), newProgs: pr - progs, names: pr > progs ? window.__app.renderer.info.programs.slice(progs - pr).map((x) => x.name + ':' + x.cacheKey.slice(0, 40)) : undefined, jelly: A.activeJelly(), interior: A.activeInterior(), building: A.jellies[A.activeJelly()].interiors.pending?.slot.id, at: [Math.round(c.x), Math.round(c.y), Math.round(c.z)] }); }
+    if (dt > 45) { const A = window.__app, c = A.camera.position; window.__long.push({ ms: Math.round(dt), newProgs: pr - progs, names: pr > progs ? window.__app.renderer.info.programs.slice(progs - pr).map((x) => (() => { const all = window.__app.renderer.info.programs, k = x.cacheKey.split(','); const sib = all.filter((y) => y !== x).map((y) => { const q = y.cacheKey.split(','); const d = []; for (let i = 0; i < Math.max(k.length, q.length); i++) if (k[i] !== q[i]) d.push(i + ':' + String(q[i]).slice(0, 20) + '>' + String(k[i]).slice(0, 20)); return { n: y.name, d }; }).sort((a, b) => a.d.length - b.d.length)[0]; return x.name + ' nearest ' + sib.n + ' diff ' + sib.d.slice(0, 8).join(' '); })()) : undefined, jelly: A.activeJelly(), interior: A.activeInterior(), building: A.jellies[A.activeJelly()].interiors.pending?.slot.id, at: [Math.round(c.x), Math.round(c.y), Math.round(c.z)] }); }
     progs = pr; requestAnimationFrame(loop); }; requestAnimationFrame(loop);
 }, [TI, BACK]);
 await page.waitForFunction(() => window.__app.switching?.() !== true, null, { timeout: 90000 });
@@ -53,4 +53,5 @@ const longs = await page.evaluate(() => window.__long);
 console.log('shader warm-ups: ' + JSON.stringify(await page.evaluate(() => window.__warmLog)));
 console.log('long frames (> 45 ms): ' + (longs.length ? '\n' + longs.map((l) => '  ' + JSON.stringify(l)).join('\n') : 'none'));
 console.log(logs.join('\n'));
+if (process.env.DUMPKEYS) console.log(await page.evaluate(() => { const A = window.__app, R = A.renderer; let m; A.scene.traverse((o) => { if (o.name === "basinWater") m = o.material; }); const pr = R.properties.get(m).programs; return "basin keys:\n" + (pr ? [...pr.keys()] : []).map((k) => k.split(",").slice(0, 56).join(",")).join("\n"); }));
 await browser.close();

@@ -31,7 +31,7 @@ export const jellyTime = { value: 0 };
 
 // holes: up to two round doorways cut through the membrane (tunnel entrances), as vec4(x, y, z, radius)
 // in the mesh's own space; radius 0 = no hole
-export function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, repeat = [18, 5], side = THREE.FrontSide, breath = 0.004, vein = 2.5, net = false, glow = 0, height = 49, holes = null, silver = 0 }) {
+export function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, repeat = [18, 5], side = THREE.FrontSide, breath = 0.004, vein = 2.5, net = false, glow = 0, height = 49, holes = null, silver = 0, veinTint = null }) {
   const tex = (net ? bellNetTexture(512) : membraneTexture(512)).clone(); tex.repeat.set(...repeat); tex.needsUpdate = true;
   const m = new THREE.MeshPhysicalMaterial({
     name: 'membrane', color, roughness: 0.08, metalness: 0, transparent: true, opacity, depthWrite: false, side,
@@ -40,13 +40,13 @@ export function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, 
   });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = jellyTime; sh.uniforms.uBreath = { value: breath }; sh.uniforms.uFres = { value: fres }; sh.uniforms.uVein = { value: vein };
-    sh.uniforms.uGlow = { value: glow }; sh.uniforms.uH = { value: height }; sh.uniforms.uSilver = { value: silver };
+    sh.uniforms.uGlow = { value: glow }; sh.uniforms.uH = { value: height }; sh.uniforms.uSilver = { value: silver }; sh.uniforms.uVeinTint = { value: veinTint || new THREE.Color(0.78, 0.8, 0.95) };
     sh.uniforms.uHoles = m.userData.holes;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uBreath; varying float vH; varying float vAz; varying vec3 vLocal;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz *= 1.0 + uBreath * sin(uTime * 0.7 - position.y * 0.06);\nvH = position.y; vAz = atan(position.x, position.z); vLocal = position;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uFres; uniform float uVein; uniform float uGlow; uniform float uH; uniform float uTime; uniform float uSilver; varying float vH; varying float vAz; varying vec3 vLocal; uniform vec4 uHoles[2];')
+      .replace('#include <common>', '#include <common>\nuniform float uFres; uniform float uVein; uniform float uGlow; uniform float uH; uniform float uTime; uniform float uSilver; uniform vec3 uVeinTint; varying float vH; varying float vAz; varying vec3 vLocal; uniform vec4 uHoles[2];')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         for (int i = 0; i < 2; i++) { float hd = distance(vLocal, uHoles[i].xyz); if (hd < uHoles[i].w) discard; }`)
       .replace('#include <opaque_fragment>', /* glsl */`
@@ -62,7 +62,7 @@ export function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, 
         pearl = mix(pearl, vec3(0.75, 0.85, 1.0), 0.25 * (0.5 + 0.5 * sin(vAz * 5.0 - h * 7.0 + uTime * 0.2)));
         pearl = mix(pearl, pearl * diffuse * 1.35, uGlow > 0.7 ? 0.9 : 0.55);
         // a 'silver' bell (round 8, the temple): veins cool silver, the film between them tinted by the bell colour
-        pearl = mix(pearl, vec3(0.78, 0.8, 0.95), uSilver);
+        pearl = mix(pearl, uVeinTint, uSilver);
         outgoingLight = mix(outgoingLight, outgoingLight * diffuse * 1.6, uSilver * (1.0 - vn) * 0.6);
         outgoingLight += pearl * uGlow * (vn * 0.75 + 0.14 + 0.35 * smoothstep(0.75, 1.0, h));
         diffuseColor.a = clamp(diffuseColor.a * (1.0 + vn * uVein) + fr * uFres + uGlow * vn * 0.12, 0.0, 0.9);
@@ -209,7 +209,7 @@ export function makeJellyfish(o) {
 
   // bell: two passes (inside faces first, then outside) so the glassy layers sort cleanly
   const bellGeo = lathe(BELL, s, segs);
-  const mk = (side) => membraneMaterial({ color: o.bellColor, emissive: o.bellEmissive, opacity: o.bellOpacity ?? 0.06, fres: o.fres ?? 0.5, side, breath: o.breath ?? 0.004, repeat: o.veinRepeat || [24, 4], net: o.net ?? false, glow: o.glow ?? 0, vein: o.vein ?? 2.5, height: 49 * s, silver: o.silver ?? 0 });
+  const mk = (side) => membraneMaterial({ color: o.bellColor, emissive: o.bellEmissive, opacity: o.bellOpacity ?? 0.06, fres: o.fres ?? 0.5, side, breath: o.breath ?? 0.004, repeat: o.veinRepeat || [24, 4], net: o.net ?? false, glow: o.glow ?? 0, vein: o.vein ?? 2.5, height: 49 * s, silver: o.silver ?? 0, veinTint: o.veinTint ?? null });
   const bellIn = new THREE.Mesh(bellGeo, mk(THREE.BackSide)); bellIn.renderOrder = 1; bellIn.name = 'bellInside';
   const bellOut = new THREE.Mesh(bellGeo, mk(THREE.FrontSide)); bellOut.renderOrder = 5; bellOut.name = 'bellOutside';
   group.add(bellIn, bellOut);
@@ -219,13 +219,13 @@ export function makeJellyfish(o) {
     for (let k = 0; k < n; k++) {
       const a = (k / n) * TAU, pts = BELL.slice(0, -1).map(([r, y]) => new THREE.Vector3(Math.sin(a) * r * s * 1.003, y * s, Math.cos(a) * r * s * 1.003));
       pts.push(new THREE.Vector3(0, BELL[BELL.length - 1][1] * s, 0));
-      ribs.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, (o.canalWidth ?? 0.16) * s, 4));
+      ribs.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), o.canalSegs ?? 48, (o.canalWidth ?? 0.16) * s, 4));
     }
     // ring canals: a few glowing hoops round the bell (the "net" reads at any distance)
     for (const tt of o.rings ?? []) {
       const i = Math.floor(tt * (BELL.length - 1)), f = tt * (BELL.length - 1) - i, [r0, y0] = BELL[i], [r1, y1] = BELL[Math.min(i + 1, BELL.length - 1)];
       const r = lerp(r0, r1, f) * s * 1.004, y = lerp(y0, y1, f) * s;
-      const ring = new THREE.TorusGeometry(r, (o.canalWidth ?? 0.16) * s * 0.8, 4, 128); ring.rotateX(Math.PI / 2); ring.translate(0, y, 0);
+      const ring = new THREE.TorusGeometry(r, (o.canalWidth ?? 0.16) * s * 0.8, 4, o.canalSegs ? o.canalSegs * 2 : 128); ring.rotateX(Math.PI / 2); ring.translate(0, y, 0);
       ribs.push(ring);
     }
     const canalMat = new THREE.MeshBasicMaterial({ color: o.tentColor.clone().multiplyScalar(0.5), transparent: true, opacity: o.canalOpacity ?? 0.06, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
@@ -254,7 +254,7 @@ export function makeJellyfish(o) {
       const a0 = (k / n) * TAU, da = TAU / n;
       lap.push(gridLappet(a0, da, s));
     }
-    const lapMat = membraneMaterial({ color: o.bellColor, emissive: o.bellEmissive.clone().multiplyScalar(1.5), opacity: 0.22, fres: 0.6, side: THREE.DoubleSide, breath: 0, repeat: [n / 2, 1], net: true, glow: (o.glow ?? 0) * 1.3, vein: 2.5, height: 49 * s, silver: o.silver ?? 0 });
+    const lapMat = membraneMaterial({ color: o.bellColor, emissive: o.bellEmissive.clone().multiplyScalar(1.5), opacity: 0.22, fres: 0.6, side: THREE.DoubleSide, breath: 0, repeat: [n / 2, 1], net: true, glow: (o.glow ?? 0) * 1.3, vein: 2.5, height: 49 * s, silver: o.silver ?? 0, veinTint: o.veinTint ?? null });
     const lappets = new THREE.Mesh(mergeG(lap), lapMat); lappets.renderOrder = 3; lappets.name = 'lappets';
     group.add(lappets);
   }
@@ -336,17 +336,18 @@ export function makeTownJelly(theme, { name = 'mainJelly', seed = 1 } = {}) {
 }
 
 // far-away stand-in jellyfish drifting in the distance (tiny glowing cities, light tentacles)
+// round 8: three moved further out, clear of the ring of six town jellies (one sat where jelly 6 goes)
 export function buildBackdropJellies({ distant = 4 } = {}) {
   const far = [
-    { pos: [-230, 30, -330], scale: 1.35, bell: [0.35, 0.9, 0.92], em: [0.12, 0.45, 0.5], body: [0.45, 0.72, 0.7], tent: [0.6, 1.0, 0.95], yaw: 0.4 },
-    { pos: [290, 20, -430], scale: 1.45, bell: [1.0, 0.55, 0.8], em: [0.5, 0.2, 0.35], body: [0.9, 0.6, 0.66], tent: [1.0, 0.7, 0.85], yaw: 1.3 },
+    { pos: [-430, 40, -600], scale: 1.35, bell: [0.35, 0.9, 0.92], em: [0.12, 0.45, 0.5], body: [0.45, 0.72, 0.7], tent: [0.6, 1.0, 0.95], yaw: 0.4 },
+    { pos: [560, 30, -640], scale: 1.45, bell: [1.0, 0.55, 0.8], em: [0.5, 0.2, 0.35], body: [0.9, 0.6, 0.66], tent: [1.0, 0.7, 0.85], yaw: 1.3 },
     { pos: [-760, 110, -1050], scale: 2.4, bell: [0.7, 0.55, 1.0], em: [0.3, 0.2, 0.55], body: [0.7, 0.6, 0.85], tent: [0.85, 0.75, 1.0], yaw: 2.1 },
     { pos: [560, 120, -200], scale: 1.0, bell: [1.0, 0.85, 0.7], em: [0.5, 0.3, 0.15], body: [0.9, 0.7, 0.55], tent: [1.0, 0.85, 0.65], yaw: 0.2 },
-    { pos: [-520, -30, 330], scale: 1.1, bell: [0.6, 0.85, 1.0], em: [0.15, 0.3, 0.55], body: [0.55, 0.65, 0.85], tent: [0.7, 0.9, 1.0], yaw: 0.8 },
+    { pos: [-1000, 10, 420], scale: 1.1, bell: [0.6, 0.85, 1.0], em: [0.15, 0.3, 0.55], body: [0.55, 0.65, 0.85], tent: [0.7, 0.9, 1.0], yaw: 0.8 },
   ].slice(0, distant).map((d, i) => {
     const j = makeJellyfish({
-      name: 'farJelly' + i, scale: d.scale, seed: 30 + i * 7, segs: 72, tentacles: 90, tentSegs: 20, tentRadial: 3, arms: 4, city: true, breath: 0.012, canalOpacity: 0.35, canalWidth: 0.3, tentAlpha: 0.26,
-      net: true, glow: 0.9, vein: 3, rings: [0.3, 0.6], lappets: 32, rimThick: 1.1,
+      name: 'farJelly' + i, scale: d.scale, seed: 30 + i * 7, segs: 48, tentacles: 60, tentSegs: 14, tentRadial: 3, arms: 4, city: true, breath: 0.012, canalOpacity: 0.35, canalWidth: 0.3, canalSegs: 16, tentAlpha: 0.26,
+      net: true, glow: 0.9, vein: 3, rings: [0.3, 0.6], lappets: 24, rimThick: 1.1,
       bellColor: new THREE.Color(...d.bell), bellEmissive: new THREE.Color(...d.em).multiplyScalar(1.8), bellOpacity: 0.2, fres: 0.85, veinRepeat: [10, 2],
       bodyColor: new THREE.Color(...d.body), bodyEmissive: new THREE.Color(...d.em).multiplyScalar(0.8), tentColor: new THREE.Color(...d.tent),
     });

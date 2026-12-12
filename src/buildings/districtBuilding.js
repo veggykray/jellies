@@ -65,6 +65,51 @@ export const TYPES = {
     windows: [{ up: 1.7, n: 6, r: 0.5, from: 0.5, to: TAU - 0.5 }], // round the altar floor; the ramp windows are added along the spiral
     nu: 220, nv: 170,
   },
+  /* ---- round 8: the Playground Bell's shapes (each kept as a dome, tower or hall for its room and walking) */
+  // the Ball-Pit Hall: a wide hall whose roof bulges out over a narrower waist, like a puffball
+  bulb: {
+    profile: [[0, 6.1], [0.8, 6.05], [2.4, 5.7], [4.0, 5.0], [5.25, 4.0], [5.85, 3.0], [5.8, 2.2], [5.4, 1.4], [5.2, 0.5], [5.25, 0]], eave: 2.9,
+    rows: [{ n: 6, s0: 0, s1: 0.3, lift: 0.12 }, { n: 10, s0: 0.2, s1: 0.5, lift: 0.15, spine: 0.16, spineEvery: 2 }, { n: 14, s0: 0.4, s1: 0.74, lift: 0.18 }, { n: 18, s0: 0.64, s1: 1.1, lift: 0.36, spine: 0.2, spineEvery: 2, rib: 1.35 }],
+    door: { w: 0.95, spring: 1.5, top: 2.45 },
+    windows: [{ y: 1.55, n: 6, r: 0.52, from: 0.85, to: TAU - 0.85 }],
+  },
+  // the Puppet & Story Pod: an onion dome, pinched at the waist, with a tall drawn-out tip
+  onion: {
+    profile: [[0, 10.4], [0.12, 9.9], [0.45, 9.0], [1.3, 8.0], [2.6, 7.0], [3.65, 5.7], [4.1, 4.3], [4.0, 3.0], [3.75, 1.7], [3.7, 0.6], [3.78, 0]], eave: 3.2,
+    rows: [{ n: 5, s0: 0, s1: 0.26, lift: 0.1 }, { n: 7, s0: 0.18, s1: 0.46, lift: 0.13, spine: 0.22, spineEvery: 2 }, { n: 10, s0: 0.38, s1: 0.7, lift: 0.16 }, { n: 12, s0: 0.62, s1: 1.08, lift: 0.3, spine: 0.24, spineEvery: 3, rib: 1.25 }],
+    door: { w: 0.72, spring: 1.45, top: 2.3 },
+    windows: [{ y: 1.62, n: 5, r: 0.34, from: 0.8, to: TAU - 0.8 }],
+  },
+  // the Snack Stall: a low bun with a wide awning of lifted plates all round (a skirt band, open at the door)
+  kiosk: {
+    profile: [[0, 6.3], [0.35, 6.1], [1.35, 5.6], [2.5, 4.85], [3.35, 3.9], [3.8, 2.9], [3.92, 1.6], [3.88, 0]], eave: 3.5,
+    rows: [{ n: 5, s0: 0, s1: 0.32, lift: 0.12 }, { n: 8, s0: 0.22, s1: 0.56, lift: 0.15, spine: 0.18, spineEvery: 2 }, { n: 11, s0: 0.46, s1: 1.06, lift: 0.22, rib: 1.2 }],
+    skirt: { y0: 3.05, y1: 2.35, n: 15, lift: 0.75, open: 0.55 },
+    door: { w: 0.78, spring: 1.35, top: 2.15 },
+    windows: [{ y: 1.55, n: 4, r: 0.36, from: 1.0, to: TAU - 1.0 }],
+  },
+  // a Family House: a tall acorn, plated only on its cap, bark below
+  acorn: {
+    profile: [[0, 9.4], [0.3, 9.05], [1.05, 8.35], [2.05, 7.45], [3.0, 6.25], [3.5, 5.0], [3.62, 3.6], [3.42, 2.2], [3.18, 1.0], [3.12, 0]], eave: 4.7,
+    rows: [{ n: 5, s0: 0, s1: 0.3, lift: 0.12 }, { n: 8, s0: 0.2, s1: 0.52, lift: 0.15, spine: 0.2, spineEvery: 2 }, { n: 11, s0: 0.42, s1: 0.76, lift: 0.17 }, { n: 13, s0: 0.66, s1: 1.1, lift: 0.4, spine: 0.24, spineEvery: 2, rib: 1.35 }],
+    door: { w: 0.7, spring: 1.4, top: 2.25 },
+    windows: [{ y: 1.62, n: 4, r: 0.34, from: 0.9, to: TAU - 0.9 }, { y: 3.4, n: 3, r: 0.24, from: 1.6, to: TAU - 1.6 }],
+  },
+  // the Minders' Lodge: a slim tower that swells into a round look-out crown
+  lodge: {
+    profile: [[0, 14.6], [0.3, 14.3], [1.4, 13.7], [2.55, 12.75], [3.1, 11.6], [3.05, 10.4], [2.45, 9.4], [2.25, 7.2], [2.55, 4.2], [3.0, 1.3], [3.12, 0]], eave: 10.6,
+    rows: [{ n: 5, s0: 0, s1: 0.3, lift: 0.1 }, { n: 8, s0: 0.2, s1: 0.56, lift: 0.13, spine: 0.18, spineEvery: 2 }, { n: 10, s0: 0.46, s1: 0.82, lift: 0.15 }, { n: 12, s0: 0.72, s1: 1.1, lift: 0.3, spine: 0.22, spineEvery: 2, rib: 1.25 }],
+    door: { w: 0.66, spring: 1.4, top: 2.2 },
+    upper: 4.4,
+    windows: [{ y: 1.6, n: 2, r: 0.3, from: 3.6, to: 5.4 }, { up: 1.45, n: 5, r: 0.34, from: 0.45, to: TAU - 0.45 }],
+  },
+  // the Toy Workshop: a steep, peaked hall like a tent of shell
+  tent: {
+    profile: [[0, 8.8], [0.35, 8.4], [1.35, 7.15], [2.6, 5.7], [3.8, 4.25], [4.7, 3.0], [5.0, 2.0], [5.05, 1.0], [5.0, 0]], eave: 2.3,
+    rows: [{ n: 5, s0: 0, s1: 0.24, lift: 0.1 }, { n: 8, s0: 0.16, s1: 0.42, lift: 0.13, spine: 0.22, spineEvery: 2 }, { n: 11, s0: 0.34, s1: 0.62, lift: 0.15 }, { n: 14, s0: 0.54, s1: 0.84, lift: 0.17, spine: 0.2, spineEvery: 3 }, { n: 16, s0: 0.76, s1: 1.08, lift: 0.3, rib: 1.25 }],
+    door: { w: 0.88, spring: 1.55, top: 2.5 },
+    windows: [{ y: 1.65, n: 6, r: 0.38, from: 0.8, to: TAU - 0.8 }],
+  },
 };
 
 /** the temple ramp: height fraction (0..1 of H1) at spiral fraction f (0..1), flat at the landings */
@@ -125,10 +170,10 @@ export function buildDistrictBuilding(spec) {
   const tE = car.tAtY(T.eave * s), bias = R();
   const colorFn = (r, i, a) => plateColor(R, bias + (a / TAU) * 0.5 + r * 0.1);
   const lastRow = T.rows.length - 1;
-  const rows = T.skirt ? [...T.rows, { n: T.skirt.n, s0: car.tAtY(T.skirt.y0 * s) / tE, s1: car.tAtY(T.skirt.y1 * s) / tE, lift: 0.34, spine: 0.3, spineEvery: 3, rib: 1.3, phase: 0.5, skirt: true }] : T.rows;
+  const rows = T.skirt ? [...T.rows, { n: T.skirt.n, s0: car.tAtY(T.skirt.y0 * s) / tE, s1: car.tAtY(T.skirt.y1 * s) / tE, lift: T.skirt.lift ?? 0.34, spine: 0.3, spineEvery: 3, rib: 1.3, phase: 0.5, skirt: true }] : T.rows;
   const plates = carapacePlates(car, rows, tE, R, colorFn, { scale: s })
     .filter((pl) => !(pl.row === lastRow && T.eave * s < 4 && Math.abs(wrap(pl.a)) < 0.42)) // keep the door clear
-    .filter((pl) => !(T.skirt && pl.row === rows.length - 1 && Math.abs(wrap(pl.a)) < 0.4));
+    .filter((pl) => !(T.skirt && pl.row === rows.length - 1 && Math.abs(wrap(pl.a)) < (T.skirt.open ?? 0.4)));
   const near = { body: [], plate: [], rib: [], ribDark: [], glass: [] };
   const far = { body: [], plate: [], rib: [], ribDark: [], glass: [] };
   const always = { paving: [], body: [], rib: [] };

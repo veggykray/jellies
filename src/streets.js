@@ -19,7 +19,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // the reflecting basin's water: dark and glassy, mirroring the golden sky (shared, made once)
 let POOL = null;
-function poolMaterial() {
+export function poolMaterial() {
   return POOL ||= new THREE.MeshPhysicalMaterial({ name: 'basinWater', color: new THREE.Color(0.05, 0.04, 0.1), roughness: 0.04, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.5, iridescence: 0.5, iridescenceIOR: 1.25, iridescenceThicknessRange: [200, 500] });
 }
 

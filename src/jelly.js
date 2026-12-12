@@ -18,6 +18,7 @@ import { buildDistrictInteriorSteps } from './buildings/districtInteriors.js';
 import { InteriorManager } from './interiors.js';
 import { circleBlockers } from './nav.js';
 import { applyShadowPolicy } from './optimize.js';
+import { buildPlaygroundSteps, playgroundStandIn } from './playground.js';
 
 /**
  * @param cfg  an entry from src/jellies.js
@@ -52,7 +53,7 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
 
   status('Raising the neighbourhood…'); await frame();
   const buildings = buildDistrictBuildings(cfg.buildings);
-  const standIn = buildDistrictStandIn(buildings);
+  const standIn = buildDistrictStandIn(buildings, cfg.play ? playgroundStandIn(cfg.play) : null);
   group.add(standIn);
 
   /* ---------------- interiors: one at a time, built on approach */
@@ -80,7 +81,7 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
   }
 
   /* ---------------- the full town (district batches + streets), built now or when first needed */
-  let district = null, streets = null, world = null, townPromise = null;
+  let district = null, streets = null, play = null, world = null, townPromise = null, townWarm = false;
   const surfaces = [], blockers = [];
   if (platform) {
     surfaces.push((x, z) => platform.walkable(x, z) ? Math.max(platform.groundAt(x, z), house ? house.groundAt(x, z) : 0) : null);
@@ -96,7 +97,7 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
     world = w;
     for (const f of surfaces) w.addSurface(toWorld(f));
     for (const f of blockers) w.addBlocker(blockWorld(f));
-    if (streets) { for (const f of streets.surfaces) w.addSurface(toWorld(f)); w.addBlocker(blockWorld(streets.blocked)); }
+    for (const t of [streets, play]) if (t) { for (const f of t.surfaces) w.addSurface(toWorld(f)); w.addBlocker(blockWorld(t.blocked)); }
   };
   const streetSmall = [];
   async function buildTown(fr = frame) {
@@ -113,6 +114,13 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
     streetSmall.push(...[streets.group.getObjectByName('streetProps'), streets.group.getObjectByName('glowSprites')].filter(Boolean));
     if (world) { for (const f of streets.surfaces) world.addSurface(toWorld(f)); world.addBlocker(blockWorld(streets.blocked)); }
     await fr();
+    if (cfg.play) { // round 8: the Playground's play park (frame, slides, swings, carousel, bouncy pads)
+      const it = buildPlaygroundSteps({ ...cfg.play, seed: cfg.seed * 101 });
+      let r; while (!(r = it.next()).done) await fr();
+      play = r.value; group.add(play.group); applyShadowPolicy(play.group);
+      if (world) { for (const f of play.surfaces) world.addSurface(toWorld(f)); world.addBlocker(blockWorld(play.blocked)); }
+      await fr();
+    }
   }
   if (!lazy) { status('Laying the streets…'); await buildTown(); }
 
@@ -122,13 +130,14 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
     standIn.visible = !on;
     if (district) district.group.visible = on;
     if (streets) streets.group.visible = on;
+    if (play) play.group.visible = on;
     wasHero = null; wasFar = null;
   };
   showTown(active);
   const api = {
     cfg, group, jelly, platform, house, heroInterior, buildings, standIn, interiors, registerNav, warmQueue,
-    get district() { return district; }, get streets() { return streets; },
-    get active() { return active; }, get townReady() { return !!streets; },
+    get district() { return district; }, get streets() { return streets; }, get play() { return play; },
+    get active() { return active; }, get townReady() { return !!streets && (!cfg.play || !!play); },
     setTentacleFraction: (f) => jelly.setTentacleFraction(f),
     /** round 8: every material of the full town and of the rooms built so far, made visible for one compile
      *  pass (hidden things are skipped by renderer.compile), so their shaders are ready before you arrive */
@@ -148,10 +157,16 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
     async setActive(on, fr, warm = null) {
       if (on === active) return;
       active = on;
-      if (on && !district) {
+      if (on && !townWarm) {
         townPromise ||= buildTown(fr); await townPromise; if (!active) { showTown(false); return; }
-        // round 8: upload the new town to the GPU a piece a frame before it is shown (no hitch at the swap)
-        if (warm) for (const o of [...district.group.children, streets.group]) { warm(o); await fr(); }
+        // round 8: upload the new town to the GPU a piece a frame before it is shown (no hitch at the swap). Done
+        // the first time it becomes active, even if its town was built earlier (prebuilt from the tunnel)
+        if (warm) {
+          townWarm = true;
+          const parts = [...district.group.children, streets.group, ...(play ? [play.group] : [])];
+          if (warm.precompile) await warm.precompile(group); // shaders first, in the background (no blocking compile)
+          for (const o of parts) { warm(o); await fr(); }
+        }
       }
       if (!on) interiors.release();
       showTown(on);

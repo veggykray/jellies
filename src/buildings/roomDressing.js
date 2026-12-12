@@ -379,6 +379,13 @@ const THEMES = {
   pilgrims: { wall: [W('sacks', 3), W('basket', 2), W('water', 1.5), W('bolts', 1), W('stool', 1)], floor: [SEATING], decor: ['tapestry', 'herbs', 'plaque'], hang: 'herbs', garland: true, goods: 'pots' },
   censers: { wall: [W('jars', 3), W('chests', 2), W('sacks', 1.5), W('basket', 1)], floor: [PREP], decor: ['herbs', 'shelf'], hang: 'herbs', garland: false, goods: 'jars' },
   tidewatch: { wall: [W('rope', 2), W('scrolls', 2), W('water', 1.5), W('chests', 1)], floor: [CHART, READING], decor: ['plaque', 'shelf'], hang: 'cloth', garland: false, goods: 'scrolls', focal: CHART },
+  // round 8: the Playground Bell
+  ballpit: { wall: [W('cushions', 3), W('toys', 3), W('basket', 2), W('rope', 1.5), W('chest', 1)], floor: [MAT_TOYS, SEATING], decor: ['tapestry', 'plaque', 'shelf'], hang: 'pods', garland: true, goods: 'curios' },
+  puppet: { wall: [W('toys', 2), W('cushions', 2.5), W('chest', 1.5), W('bolts', 1.5), W('basket', 1)], floor: [MAT_TOYS], decor: ['tapestry', 'tapestry', 'plaque'], hang: 'cloth', garland: true, goods: 'curios' },
+  snacks: { wall: [W('sacks', 3), W('jars', 3), W('basket', 2), W('water', 1.5)], floor: [PREP], decor: ['herbs', 'shelf', 'herbs'], hang: 'herbs', garland: true, goods: 'pots' },
+  playfamily: { wall: [W('toys', 3), W('cushions', 2), W('basket', 2), W('chest', 1.5), W('jars', 1)], floor: [MAT_TOYS, SEATING], decor: ['tapestry', 'plaque', 'shelf', 'herbs'], hang: 'cloth', garland: true, goods: 'curios' },
+  minders: { wall: [W('chests', 2), W('basket', 2), W('water', 1.5), W('toys', 1.5), W('rope', 1)], floor: [SEATING, READING], decor: ['plaque', 'shelf', 'tapestry'], hang: 'pods', garland: false, goods: 'jars' },
+  toyshop: { wall: [W('chests', 2), W('tools', 2), W('toys', 2.5), W('basket', 1.5), W('sacks', 1)], floor: [PLATE_WORK, MAT_TOYS], decor: ['shelf', 'plaque', 'skein'], hang: 'pods', garland: true, goods: 'curios' },
   council: { wall: [W('scrolls', 2), W('jars', 1.5), W('chests', 1.5), W('water', 1), W('cushions', 1), W('fungi', 1)], floor: [READING], decor: ['tapestry', 'plaque', 'tapestry', 'shelf'], hang: 'cloth', garland: true, goods: 'curios' },
 };
 

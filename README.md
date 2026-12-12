@@ -19,11 +19,11 @@ There are three camera modes. Press **F** (or **Tab**) to go to the next one, or
 
 | | |
 |---|---|
-| **Orbit** (default) | drag to orbit · scroll to zoom (right out to all three jellies) · right-drag or middle-drag to pan · **arrow keys** (or W A S D) slide the view across the world · Space / E up, Q / Ctrl down · Shift moves faster |
+| **Orbit** (default) | drag to orbit · scroll to zoom (right out to all four jellies) · right-drag or middle-drag to pan · **arrow keys** (or W A S D) slide the view across the world · Space / E up, Q / Ctrl down · Shift moves faster |
 | **Fly** | W A S D to fly where you're looking · Space / E up · Q / Ctrl down · Shift for 5× speed · click to look with the mouse (Esc frees it) or drag to look. You glide to a stop rather than halting dead. You can fly anywhere outside, but the only way *into* a jellyfish is through a tunnel's iris doorway (or a jump key). There is a floor just above the clouds and a ceiling. |
 | **Walk** | W A S D to move · Shift to run · click to look with the mouse (Esc frees it) or drag to look · arrow keys turn. On a tunnel floor you ride the sway with it. |
-| **Views** panel | Front, Roof, Doorway, Interior, Bridge, Jellyfish, Town, Streets, Ramp, Above, Wide, Below, Both jellies, Three jellies, Tunnel, In the tunnel, Tunnel 2, In tunnel 2, Plaza, Assembly hall, Assembly Bell, Temple plaza, Spiral Temple (inside), Temple altar, Temple (outside) |
-| **Jellyfish** panel, or keys **1** / **2** / **3** | jump to the Chitin Quarter (1), the Assembly Bell (2) or the Temple of the Tide (3). Key 3 drops you at the head of the causeway, facing the temple. |
+| **Views** panel | Front, Roof, Doorway, Interior, Bridge, Jellyfish, Town, Streets, Ramp, Above, Wide, Below, Both jellies, Four jellies, Tunnel, In the tunnel, Tunnel 2, In tunnel 2, Tunnel 3, In tunnel 3, Plaza, Assembly hall, Assembly Bell, Temple plaza, Spiral Temple (inside), Temple altar, Temple (outside), Playground plaza, Great Play Frame (climbing), Playground (outside), Ball-Pit Hall |
+| **Jellyfish** panel, or keys **1**–**4** | jump to the Chitin Quarter (1), the Assembly Bell (2), the Temple of the Tide (3) or the Playground Bell (4). Key 3 drops you at the head of the causeway, facing the temple; key 4 on the Playground plaza, facing the Great Play Frame. |
 | **P** | the stats overlay |
 
 When walking, the front door swings open as you approach it. You can go up the steps, into the house, and through the arch into the sleeping pod. You can also cross the bridge to the round platform. Walls, furniture and the shell balustrades stop you, so you can't walk off the edge.
@@ -86,6 +86,42 @@ shell **altar** on a stepped dais, under a glass **lens** (the oculus) hanging f
 | The Censer Store | dome | rows of censers hanging from a rail, shelves of incense jars, a filling bench |
 | The Tide-Watcher's Hut | tower | a bed and table below; a spyglass and charts of the cloud tides up top |
 
+## The Playground Bell and the third tunnel (round 8)
+
+A fourth jellyfish, **the Playground Bell**, hangs about 420 m from the Chitin Quarter, on the side away from
+the Assembly Bell. Its bell is sunny coral-orange with mint veins and mint tentacles. **Tunnel 3** leaves the
+Chitin Quarter between the Shellwright's Workshop and the Stargazer's Spire. It swings round in a long lazy
+curve with a warm coral-to-mint colour wash.
+
+In the middle of its plaza stands **the Great Play Frame**: a tall ribcage of chitin ribs over a soft pearly
+pad. Inside, a wide spiral of rope-net decking with rungs climbs two and a half turns round a net tube. It
+passes four solid shell landings and reaches a high **look-out** with a spyglass at the top. You can walk all
+the way up. **Two see-through slide tubes** run from two of the landings down to the plaza. You can walk down
+inside them (or back up). Round the plaza you'll find **swing pods** swinging under a wishbone frame, a turning
+**shell carousel**, a field of wobbling **bouncy membrane pads** (you can stand on them), benches, lamps and
+planters. All the movement is done on the graphics card, so it costs almost nothing.
+
+| Building | Shape | Inside |
+|---|---|---|
+| The Ball-Pit Hall | hall (a puffball: the roof bulges over a narrow waist) | a sunken pit of soft beads (a few glow faintly), a chute in, a rope climbing net, cushions |
+| The Puppet & Story Pod | dome (onion, with a tall tip) | a curtained stage with puppets, puppets on rails, a story-teller's chair, rows of cushions |
+| The Snack Stall | dome (a low bun with an awning of lifted plates) | a counter round a griddle over coals, jars of treats, hanging dried fruit, stools |
+| The Bunk House | dome | bunk beds with a ladder, the parents' bed, toy shelves, a family table |
+| The Acorn House | dome (a tall acorn, plated only on its cap) | the same family layout, its own colours and toys |
+| The Minders' Lodge | tower (swelling into a round look-out crown) | a first-aid shelf, a cot, a lost-and-found chest; up top a watch post over the frame |
+| The Toy Workshop | hall (a steep peaked tent of shell) | two benches of half-made toys, a rocking shell-beast being finished, mobiles, a tool rack |
+
+**Key 4** (or the jellyfish button) drops you on the plaza facing the play frame. New views: *Four jellies*,
+*Tunnel 3*, *In tunnel 3*, *Playground plaza*, *Great Play Frame (climbing)*, *Playground (outside)* and
+*Ball-Pit Hall*. The Playground's second door, for the tunnel to jelly 6 in round 10, is kept clear at angle
+-0.26 (see `J4_T5` in `src/jellies.js`).
+
+Also new this round: every door now has a proper doorway (a plated leaf with a fanlight up close, a dark arched
+opening from afar). The short stutter when you first arrive in a new jellyfish is gone, because its rooms and
+shaders are prepared while you're still in the tunnel. The Temple spire's bare middle now has ribbed bands, a
+girdle of scales, pearl inlay and tendril tassels. The temple frescos are real murals now, and the Temple bell is
+a deeper violet-indigo with silver veins.
+
 ## The town (12 buildings)
 
 | Building | Type | What it is | Inside |
@@ -136,8 +172,10 @@ src/jellyfish.js           bell (net-veined pearly membrane, scalloped rim), bod
                            distant jellyfish with mini cities; glowing tendrils for platform edges
 src/platform.js            paved island, ribbed bridge, round platform + shelter, clutter, walking areas
 src/props.js               alien street props: sealed seed pods, tendril lamps, coral-rib balustrades, shell pots
-src/jellies.js             the list of jellyfish (the Chitin Quarter, the Assembly Bell, the Temple of the Tide), their
-                           buildings, and the tunnels
+src/jellies.js             the list of jellyfish (the Chitin Quarter, the Assembly Bell, the Temple of the Tide, the
+                           Playground Bell), their buildings, and the tunnels
+src/playground.js          the Playground's play park: the Great Play Frame (walkable spiral, landings, look-out), slide
+                           tubes, swing pods, carousel, bouncy pads, benches (all motion in one vertex shader)
 src/jelly.js               buildJelly(): one jellyfish + platform + hero house + town + streets + interiors + walking rules;
                            builds its full town only when it's the active jelly, otherwise shows a stand-in
 src/tunnel.js              buildTunnel(fromDoor, toDoor, opts): the long see-through swaying tube (sway in the vertex
@@ -174,8 +212,12 @@ tools/round4.mjs           screenshots inside every town building (node tools/ro
 tools/round5.mjs           every interior from two angles (both floors of towers), the glow hot spots up close,
                            and the outdoor views (node tools/round5.mjs shots/round5/after; Q=medium for Medium)
 tools/shadowcheck.mjs      walks up to a doorway in steps, AO on and off, to catch stale or swimming shadows
-tools/navcheck.mjs         walkability check: can you reach every door and upper floor on foot, in all three jellies
-                           (through both tunnels), and every turn of the temple ramp?
+tools/navcheck.mjs         walkability check: can you reach every door and upper floor on foot, in every jelly
+                           (through the tunnels), every turn of the temple ramp, and every level of the play frame?
+tools/networkcheck.mjs     are all the jellies joined up? (tunnel graph connected, at most two doors per bell, and a
+                           walk through every tunnel both ways)
+tools/doors.mjs            a contact sheet of every building's door, from outside
+tools/round8.mjs           round 8 screenshots: four jellies, tunnel 3, the Playground (frame, slides, swings, rooms)
 tools/round6.mjs           round 6 screenshots: both jellies, the tunnel, the plaza, the Assembly Hall and every jelly-2 room
 tools/tunnelwalk.mjs       walks through a tunnel with the keyboard (either tunnel, either way), logging position, active
                            jelly, how the eye rides the sway, doors and frame times (node tools/tunnelwalk.mjs out 2 back)

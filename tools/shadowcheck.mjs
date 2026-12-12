@@ -12,7 +12,7 @@
 //   env: Q (default high)
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
-const out = process.argv[2] || 'shots/round7/shadows';
+const out = process.argv[2] || 'shots/round8/shadows';
 const want = (process.argv[3] || '').split(',').filter(Boolean);
 const variants = (process.argv[4] || 'all,noshadow,noao,nopost,noenv').split(',');
 const Q = process.env.Q || 'high';
@@ -35,6 +35,14 @@ const PLACES = {
     return { jelly: 2, x: cx + vx*l*0.55, z: cz + vz*l*0.55, yaw: Math.atan2(vx, vz) + 0.25, pitch: -0.3, y: b.base + 0.3, mx: -vx*0.25, mz: -vz*0.25 }; })()`,
   templePlaza: `(() => { const J = __app.jellies[2]; if (!J) return null; const c = J.group.position, sp = J.cfg.spawn; const x = c.x + Math.sin(sp.th)*sp.d, z = c.z + Math.cos(sp.th)*sp.d;
     return { jelly: 2, x, z, yaw: sp.th + 0.4, pitch: -0.25, y: Infinity, mx: -Math.sin(sp.th)*0.3, mz: -Math.cos(sp.th)*0.3 }; })()`,
+  // round 8: the Playground plaza, its biggest room (the Ball-Pit Hall), tunnel 3, and inside the play frame
+  playPlaza: `(() => { const J = __app.jellies[3]; if (!J) return null; const c = J.group.position, sp = J.cfg.spawn; const x = c.x + Math.sin(sp.th)*sp.d, z = c.z + Math.cos(sp.th)*sp.d;
+    return { jelly: 3, x, z, yaw: sp.th + 0.3, pitch: -0.2, y: Infinity, mx: -Math.sin(sp.th)*0.3, mz: -Math.cos(sp.th)*0.3 }; })()`,
+  ballpit: `(() => { const b = __app.building('ballpit'); if (!b) return null; const [cx,,cz] = b.center, [dx,,dz] = b.door; let vx = dx-cx, vz = dz-cz; const l = Math.hypot(vx,vz); vx/=l; vz/=l;
+    return { jelly: 3, x: cx + vx*l*0.6, z: cz + vz*l*0.6, yaw: Math.atan2(vx, vz) + 0.2, pitch: -0.3, y: b.base + 0.3, mx: -vx*0.2, mz: -vz*0.2 }; })()`,
+  playFrame: `(() => { const J = __app.jellies[3]; if (!J || !J.play) return null; const c = J.group.position, a = J.cfg.play.entry + 0.25 * Math.PI * 2;
+    return { jelly: 3, x: c.x + Math.sin(a)*3.3, z: c.z + Math.cos(a)*3.3, yaw: a + Math.PI / 2, pitch: -0.2, y: c.y + J.play.Y0 + 1.2, mx: Math.cos(a)*0.15, mz: -Math.sin(a)*0.15 }; })()`,
+  tunnel3: `(() => { const t = __app.tunnels[2]; if (!t) return null; const p = t.at(0.3).p, q = t.at(0.36).p; return { jelly: -1, x: p.x, z: p.z, yaw: Math.atan2(-(q.x-p.x), -(q.z-p.z)), pitch: -0.25, y: p.y + 0.5, mx: (q.x-p.x)*0.05, mz: (q.z-p.z)*0.05 }; })()`,
 };
 const STEPS = [[0, 0], [1, 0.04], [2, 0.08], [3, 0.12], [4, 0.16]];
 

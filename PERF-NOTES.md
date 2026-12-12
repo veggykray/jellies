@@ -390,3 +390,63 @@ Before the tunnel trim it was 1.51 M, just over: the long tunnels are what pushe
 
 Still left: one frame of ~0.2–0.26 s about 10 m after stepping off a tunnel into a jellyfish you haven't been in
 before (the first-time shader set-up for that town's buildings); after that it's smooth.
+
+## Round 8: the Playground Bell, tunnel 3, no more first-visit stutter
+
+### What keeps it fast with four jellies
+- **The play park** (`src/playground.js`) is merged per shared material. Everything that moves (swing pods,
+  the carousel, the wobbling pads) shares one vertex-shader material, `playShell`, so the motion costs nothing
+  on the CPU. Moving parts don't cast shadows.
+- **The jellies you're not in** show 45% of their tentacles. The backdrop jellies are coarser (bell 48 segments,
+  60 tentacles, low-poly canals). Together that took the hero front view from 1.55 M to 1.45 M triangles.
+- **First-visit stutter**, three fixes:
+  1. The town's shaders are compiled one object per (material, kind of mesh). `compile()` only made one
+     variant per material, so batched and plain versions were missed.
+  2. The shared room lights' branch is switched on during the compile, so the light count matches.
+  3. A set of stand-in "proxy" meshes compiles every shared material in every form at load time (22 materials,
+     about 50 ms behind the loading screen).
+
+  Arriving at the Temple went from a 0.33 s frame to about 0.08–0.15 s.
+
+### Costs measured on their own (Medium)
+| Part | Draw calls | Triangles | Guide |
+|---|---|---|---|
+| Stand-ins: Chitin Quarter / Assembly / Temple / Playground | 5 / 5 / 5 / 5 | 14.2 k / 11.3 k / 9.6 k / 9.6 k | ≤ 8 / ≤ 60 k (aim ≤ 5 / 12 k) |
+| Tunnel 3 (359 m door to door) | 5 | 39.6 k | ≤ 6 / ≤ 40 k |
+| Tunnels 1 / 2 | 5 / 5 | 39.1 k / 39.5 k | ≤ 6 / ≤ 40 k |
+| Playground rooms: Acorn / Snack / Toy / Ball-Pit / Puppet / Minders / Bunk | 34 / 25 / 37 / 27 / 25 / 24 / 33 | 135 k / 93 k / 126 k / 189 k / 120 k / 122 k / 152 k | ≤ 60 / ≤ 250 k |
+
+Each room builds in 6–7 slices, the biggest slice taking 18–43 ms.
+
+### Frame rate (`node tools/perf.mjs`, Medium, 1536×760 @ 2.5×; full output in shots/round8/perf-r8-medium.txt)
+| View | fps | frame ms | draw calls | triangles | end of round 7 |
+|---|---|---|---|---|---|
+| wide | 213 | 4.7 | 159 | 984 k | 135 / 913 k |
+| front (busiest) | 172 | 5.8 | 209 | 1454 k | 201 / 1445 k (1548 k before the trim) |
+| interior | 217 | 4.6 | 153 | 1005 k | 158 / 1031 k |
+| town | 200 | 5.0 | 132 | 1006 k | 123 / 994 k |
+| streets | 208 | 4.8 | 131 | 1137 k | 108 / 1053 k |
+| both jellies | 159 | 6.3 | 161 | 987 k | 152 / 978 k |
+| Four jellies | 164 | 6.1 | 180 | 1089 k | (three: 169 / 1042 k) |
+| tunnel 1 / in tunnel 1 | 270 / 244 | 3.7 / 4.1 | 91 / 93 | 371 k / 408 k | 84 / 371 k |
+| tunnel 2 / in tunnel 2 | 303 / 250 | 3.3 / 4.0 | 76 / 76 | 342 k | 69 / 332 k |
+| tunnel 3 / in tunnel 3 | 303 / 270 | 3.3 / 3.7 | 91 / 91 | 369 k | new |
+| Assembly Hall gallery | 127 | 7.9 | 210 | 1439 k | 189 / 1369 k (1527 k before the trim) |
+| Offering Shrine | 145 | 6.9 | 195 | 1367 k | 194 / 1316 k |
+| Playground plaza | 200 | 5.0 | 113 | 739 k | new |
+| Great Play Frame (climbing) | 139 | 7.2 | 206 | 1439 k | new (1528 k before the trim) |
+| Playground (outside) | 179 | 5.6 | 108 | 625 k | new |
+| Ball-Pit Hall | 149 | 6.7 | 124 | 871 k | new |
+| Puppet / Snack / Bunk / Acorn / Minders / Toy | 167 / 120 / 185 / 159 / 175 / 125 | | 112 / 194 / 109 / 120 / 101 / 178 | 694 k / 1416 k / 660 k / 777 k / 650 k / 1305 k | new |
+
+The other views are in the raw file and all sit under 200 calls and 1.15 M triangles. Worst views: **210 draw calls**
+and **1.45 M triangles** (budget 250 / 1.5 M).
+
+### Walking the tunnels (`node tools/networkcheck.mjs`, which walks every tunnel both ways; shots/round8/)
+- Every walk ends in the right jellyfish, and the town swap happens at the midpoint (s = 0.50–0.51).
+- Arrival frames are now about 80–150 ms, down from 0.2–0.33 s.
+- The laptop's speed wandered a lot between runs. The same walk measured worst frames of 123 ms in one run and
+  522 ms in the next.
+- Still left: when a walk starts within seconds of loading, the first rooms by jelly 1's tunnel-3 door (the
+  Stargazer and the Workshop) can cost a 0.3–0.5 s frame the first time they're shown. They appear before their
+  warm-up queue has run.

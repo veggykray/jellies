@@ -21,13 +21,13 @@ props come out different), and its own set of buildings built from the shared ki
 | 1 | **The Chitin Quarter** (done) | homes, towers, workshop, kitchen, trading hall | pink-gold bell, amber body | (built) |
 | 2 | **The Assembly Bell** (done, round 6) | one huge domed meeting hall in tiered shell seating round a central glowing pool, plus a speaker's spire and two antechambers | deep teal bell, pearl ribs | big-span hall shell (ribbed vault), tiered seating ring, a "voice" lens over the pool |
 | 3 | **The Temple of the Tide** (done, round 7) | a tall spiral temple, shrine pods round a reflecting basin, a processional path winding up the bell wall | violet-indigo bell, silver veins | spiral ramp kit (reuse the tower stair maths at large scale), altar, hanging censers, wall frescos as glowing vein patterns |
-| 4 | **The Playground Bell** | soft play structures: bouncy membrane trampolines, slide tubes, swing pods, a climbing ribcage | candy pink / mint bell | translucent tube slides (reuse tentacle shader), springy pads with a wobble shader, swinging pods (shader sway, no physics) |
+| 4 | **The Playground Bell** (done, round 8) | the Great Play Frame (a walk-up climbing ribcage with nets, rungs, landings and a look-out), slide tubes, swing pods, a shell carousel, bouncy pads, seven play buildings | coral-orange bell, mint veins | (built: `src/playground.js`, six new building shapes) |
 | 5 | **The Drift Bazaar** (idea) | a market of stalls under canopy plates, hanging goods, a central food court | saffron / bronze bell | stall kit (counter + canopy + hanging goods, from the trading hall pieces), awnings, crowds of crates |
 | 6 | **The Hatchery Garden** (idea) | glowing gardens, egg-pod nurseries, little skyray hatchlings | jade / lime bell | glow-plant beds (instanced), egg pods with soft inner light, little flying creatures |
 | 7 | **The Lantern Library** (idea) | shelves spiralling up a tall hollow tower, reading pods, scroll lifts | warm amber bell | tall-tower interior with several floors, shelf walls (instanced books/scrolls), lift baskets |
 | 8 | **The Steam Baths** (idea) | warm pools in shell basins, steam, changing pods | cool aqua bell | water material (reuse `water` from the kit), soft particle steam, tiled pool shells |
 
-Order suggestion: Assembly (done), Temple (done), **Playground next (jelly 4)**, then Bazaar, Hatchery, Library, Baths.
+Order: Assembly (done), Temple (done), Playground (done), **Bazaar next (jelly 5, round 9)**, then Hatchery (round 10, closing the ring). Library and Baths later.
 
 ## Walkable tunnels between jellies (done, round 6; long see-through tunnels in round 7: `src/tunnel.js`)
 
@@ -74,25 +74,33 @@ The rule that worked for round 4 scales up: **only what you're near is detailed.
 So with 6 jellies: about 170 + 5 × 8 + 2 tunnels × 6 ≈ 222 calls, and about 1.1 M + 0.3 M + 0.08 M ≈ 1.5 M
 triangles, the very top of the budget, so stand-ins should aim lower than 60 k where possible.
 
-## Before adding jelly 4 (from round 7)
+## Before adding jelly 5 (from round 8)
 
-Jelly 4 should be **the Playground Bell** (candy pink / mint): bouncy membrane trampolines, slide tubes
-(reuse the tunnel's sway shader), swing pods and a climbing ribcage.
+The jellies make a ring: 1 - 2 - 3 - 5 - 6 - 4 - 1, every bell with exactly two doors.
 
-- **Where**: the TUNNELS doors already used per bell are limited to two holes each (`uHoles` in
-  `membraneMaterial`). Jelly 1 and jelly 3 each have one free; jelly 2 is full. Hang jelly 4 off jelly 3
-  (or jelly 1) about 420 m out, in a new direction, so the flock keeps bending rather than lining up.
-- **Budget room**: with three jellies the busiest views are ~200 calls / ~1.45 M triangles (Medium). Each new
-  stand-in is ~10 k triangles / 5 calls and each tunnel ~39 k / 5 calls, so jelly 4 fits, but the
-  hero-house "front" view (201 calls, 1.45 M) is close to the top. If it creeps over, trim the hero
-  jelly's far-level plates first or hide stand-ins that are behind the camera's view of the bell.
-- **First visit**: there's still one ~0.2 s frame about 10 m after stepping off a tunnel into a jellyfish
-  you haven't visited (first-time shader set-up for its buildings). Pre-compiling the new town's
-  materials while you're in the tunnel (`renderer.compileAsync`) would remove it.
-- A new jelly needs: an entry in `JELLIES` in `src/jellies.js` (theme, seed, position, buildings, spawn), a
-  `TUNNELS` entry joining it to a neighbour (with its own `sag` / `bend` / sway), room recipes for any new
-  building functions (recipes can be generators: `yield` between pieces so they build in slices), a theme in
-  `roomDressing.js`, views in `main.js`, and a key/button (added automatically from the list).
+| Tunnel | Joins | Status |
+|---|---|---|
+| 1 | jelly 1 <-> jelly 2 | done (round 6) |
+| 2 | jelly 2 <-> jelly 3 | done (round 7) |
+| 3 | jelly 1 <-> jelly 4 | done (round 8; jelly 1 is now full) |
+| 4 | jelly 3 <-> jelly 5 | round 9 (jelly 3's last door) |
+| 5 | jelly 4 <-> jelly 6 | round 10 (jelly 4's reserved door at -0.26, `J4_T5`) |
+| 6 | jelly 5 <-> jelly 6 | round 10 |
+
+- **Jelly 5, the Drift Bazaar**: about (-275, 755), off jelly 3. Pick its tunnel door in jelly 3 in a clear gap
+  (not the causeway angle, not across the processional way or the basin), and reserve its second door,
+  pointing at jelly 6's spot (about (-530, 420)).
+- **Budget room** (Medium): the busiest views are now the hero-house front and the Offering Shrine at about
+  200 calls / 1.45 M triangles, and the Puppet Pod seen from its back corner. A new stand-in is ~11 k triangles /
+  5 calls and a tunnel ~40 k / 5 calls. If a view creeps over 1.5 M, trim far plates or hide stand-ins behind
+  the camera.
+- **New jellies need**: an entry in `JELLIES` (theme, seed, position, buildings, spawn; use `shape` for a new
+  silhouette, added to `TYPES` in `districtBuilding.js`), a `TUNNELS` entry, recipes (generators that `yield`
+  are fine), a theme in `roomDressing.js`, views in `main.js`, spots in `tools/perf.mjs`,
+  `tools/shadowcheck.mjs` and `tools/navcheck.mjs`, and a run of `tools/networkcheck.mjs`.
+- Big outdoor centrepieces (like the play frame) go in their own module built with the town (`cfg.play` in
+  `jelly.js` is the pattern): merged per shared material, all motion in one vertex-shader material, nothing
+  moving casts shadows, nav surfaces returned for `registerNav`.
 
 ## Smaller next steps for the Chitin Quarter
 

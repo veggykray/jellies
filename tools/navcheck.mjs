@@ -37,10 +37,22 @@ const res = await page.evaluate(() => {
     const o = J.group.position, c = b.center.clone().add(o), base = b.base + o.y;
     const hit = (yMin, yMax, rMin, rMax) => pts.some(([x, z, y]) => { const d = Math.hypot(x - c.x, z - c.z); return d >= rMin && d < rMax && y > yMin && y < yMax; });
     const big = b.spec.fn === 'assembly' || b.spec.fn === 'temple';
-    const r = { ground: hit(base - 0.1, base + 0.3, big ? 3.4 : 0, big ? 6 : 1.6), upper: b.tower ? hit(base + b.tower.H1 - 0.2, base + b.tower.H1 + 0.3, 0, b.R0) : null };
+    const r = { ground: hit(base - 0.1, base + 0.3, big ? 3.4 : 0, big ? 6 : Math.max(1.6, b.R0 - 0.8)), upper: b.tower ? hit(base + b.tower.H1 - 0.2, base + b.tower.H1 + 0.3, 0, b.R0) : null };
     if (b.tower?.spiral) { const T = b.tower; for (const f of [0.25, 0.5, 0.75]) r['ramp' + f] = hit(base + T.hAt(f) - 0.3, base + T.hAt(f) + 0.3, T.ri, T.rU + 2); }
     if (b.spec.fn === 'assembly') { r.gallery = hit(base + 2.0, base + 2.2, 11.5, 14); r.dais = hit(base + 0.4, base + 0.6, 3.7, 6); r.topTier = hit(base + 1.6, base + 1.75, 10.3, 11.9); }
     out[b.spec.id] = r;
+  }
+  // round 8: the Playground's Great Play Frame (each landing, the look-out), both slides and the bouncy pads
+  for (const J of app.jellies) if (J.play) {
+    const o = J.group.position, Y0 = J.play.Y0 + o.y, a0 = J.play.a0, pc = (th, r) => [o.x + Math.sin(th) * r, o.z + Math.cos(th) * r];
+    const hitAt = (th, r, y, rad = 1.0, dy = 0.3) => { const [cx, cz] = pc(th, r); return pts.some(([x, z, yy]) => Math.hypot(x - cx, z - cz) < rad && Math.abs(yy - y) < dy); };
+    const lift = (u) => app.frameLift(u);
+    const f = {};
+    for (const u of [0.5, 1.0, 1.5, 2.0]) f['landing' + u] = hitAt(a0 + u * 2 * Math.PI, 3.6, Y0 + lift(u));
+    f.lookout = hitAt(a0 + 2.35 * 2 * Math.PI, 3.3, Y0 + lift(2.35));
+    f.slideA_top = hitAt(a0 + 0.02, 5.4, Y0 + lift(1.0), 0.8, 0.5); f.slideB_top = hitAt(a0 + Math.PI - 0.02, 5.4, Y0 + lift(1.5), 0.8, 0.5);
+    f.pads = pts.some(([x, z, yy]) => yy > Y0 + 0.1 && yy < Y0 + 0.6 && Math.hypot(x - pc(a0 + 3.4, 14.5)[0], z - pc(a0 + 3.4, 14.5)[1]) < 4.5);
+    out['playframe:' + J.cfg.id] = f;
   }
   const hc = app.jellies[0].house.main.center;
   out.hero = { ground: pts.some(([x, z, y]) => Math.hypot(x - hc.x, z - hc.z) < 1.5) };

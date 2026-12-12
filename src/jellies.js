@@ -115,7 +115,46 @@ export const JELLY_3 = {
   spawn: { th: T3, d: 20.5 },                   // where key 3 drops you: at the head of the causeway, facing the temple
 };
 
-export const JELLIES = [JELLY_1, JELLY_2, JELLY_3];
+/* ------------------------------------------------------------------ jelly 4: The Playground Bell (round 8) */
+// The ring of six (1 - 2 - 3 - 5 - 6 - 4 - 1): jelly 4 hangs ~420 m from jelly 1 on the side away from jelly 2.
+// Tunnel 3 uses jelly 1's last free door, J1_T3, in the gap between the Shellwright's Workshop (-1.55) and the
+// Stargazer's Spire (-2.25), clear of the ramp (which runs under the platform, r < 20). Jelly 4's door back
+// faces that door. Its SECOND door is reserved for tunnel 5 (to jelly 6, round 10) at J4_T5 = -0.26: keep
+// that angle clear of buildings (it points at jelly 6's planned spot, about (-530, 420)).
+const J1_T3 = -1.92;
+const J4_POS = [-420, 4, 10];
+const J4_T3 = 1.6;            // jelly 4's door for tunnel 3 (towards jelly 1)
+export const J4_T5 = -0.26;   // RESERVED: jelly 4's door for tunnel 5 (round 10)
+const PLAY_BUILDINGS = [
+  { id: 'familyb', name: 'The Acorn House', type: 'dome', shape: 'acorn', fn: 'playfamily', th: 0.36, d: 30, s: 1.2, seed: 401 },
+  { id: 'snacks', name: 'The Snack Stall', type: 'dome', shape: 'kiosk', fn: 'snacks', th: 0.98, d: 29.5, s: 0.9, seed: 402 },
+  { id: 'toyshop', name: 'The Toy Workshop', type: 'hall', shape: 'tent', fn: 'toyshop', th: 2.35, d: 30.5, s: 0.92, seed: 403 },
+  { id: 'ballpit', name: 'The Ball-Pit Hall', type: 'hall', shape: 'bulb', fn: 'ballpit', th: 3.1, d: 30.5, s: 1.02, seed: 404 },
+  { id: 'puppet', name: 'The Puppet & Story Pod', type: 'dome', shape: 'onion', fn: 'puppet', th: -2.43, d: 30, s: 1.0, seed: 405 },
+  { id: 'minders', name: "The Minders' Lodge", type: 'tower', shape: 'lodge', fn: 'minders', th: -1.68, d: 29.5, s: 1.1, seed: 406 },
+  { id: 'familya', name: 'The Bunk House', type: 'dome', fn: 'playfamily', th: -0.93, d: 30, s: 1.12, seed: 407 },
+];
+
+export const JELLY_4 = {
+  id: 'playground',
+  name: 'The Playground Bell',
+  seed: 4,
+  position: J4_POS,
+  // sunny coral-orange bell, warm brown-rose body, mint veins and tentacles
+  theme: {
+    bellColor: new THREE.Color(1.0, 0.5, 0.26), bellEmissive: new THREE.Color(0.1, 0.36, 0.24), silver: 1, veinTint: new THREE.Color(0.55, 1.0, 0.75), bellOpacity: 0.13,
+    bodyColor: new THREE.Color(0.42, 0.22, 0.2), bodyEmissive: new THREE.Color(0.5, 0.2, 0.14),
+    tentColor: new THREE.Color(0.7, 1.0, 0.85),
+  },
+  hero: false,
+  ring: null,
+  plaza: { r: 22.5, play: true },
+  play: { entry: J4_T3 },        // the Great Play Frame and the play structures (src/playground.js)
+  buildings: PLAY_BUILDINGS,
+  spawn: { th: J4_T3, d: 20.5 }, // key 4: on the plaza, facing the Great Play Frame
+};
+
+export const JELLIES = [JELLY_1, JELLY_2, JELLY_3, JELLY_4];
 
 /* ------------------------------------------------------------------ tunnels */
 // from: [jelly index, angle of the doorway in that jelly]; the tunnel finds the doorways itself
@@ -124,4 +163,7 @@ export const TUNNELS = [
   { id: 'j1-j2', name: 'Tunnel 1', from: [0, TUNNEL_TH], to: [1, T2], seed: 61, opts: { bend: 0.035 } },
   // tunnel 2 climbs 14 m, sags deeper and bends the other way, with its own violet-teal colouring
   { id: 'j2-j3', name: 'Tunnel 2', from: [1, J3_TH], to: [2, T3], seed: 97, opts: { bend: -0.06, sag: 22, swayX: 1.3, swayY: 1.0 } },
+  // tunnel 3 (round 8): jelly 1's last door to the Playground; leaves jelly 1 ~20 degrees off the line, so it
+  // swings round in a long lazy curve, sags gently and wears a warm coral-mint wash
+  { id: 'j1-j4', name: 'Tunnel 3', from: [0, J1_T3], to: [3, J4_T3], seed: 131, opts: { bend: 0.05, sag: 16, swayX: 1.1, swayY: 0.9, emissive: new THREE.Color(0.1, 0.26, 0.18) } }, // mint veins
 ];

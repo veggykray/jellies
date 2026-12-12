@@ -38,12 +38,14 @@ export function buildDistrictBuildings(specs) { return specs.map((sp) => buildDi
  * A district's stand-in, for when you're in another jellyfish: every building's far level and plinth
  * merged into one mesh per material (about five draw calls for the whole town).
  */
-export function buildDistrictStandIn(buildings) {
+export function buildDistrictStandIn(buildings, extra = null) {
   const M = materials();
-  const MAT = { body: M.body, plate: M.plate, rib: M.rib, ribDark: M.ribDark, paving: M.paving, glowWarm: M.glowWarm };
+  // round 8: the dark doorways (ribDark) are drawn; plinths (paving) share the body's mesh, so it stays 5 meshes
+  const MAT = { body: M.body, plate: M.plate, rib: M.rib, ribDark: M.ribDark, glowWarm: M.glowWarm };
   const lists = {};
   // round 7: each building's dedicated stand-in level (~2 k triangles), not its far level + plinth
-  for (const b of buildings) for (const [mat, list] of Object.entries(b.stand)) (lists[mat] ||= []).push(...list);
+  for (const b of buildings) for (const [mat0, list] of Object.entries(b.stand)) { const mat = mat0 === 'paving' ? 'body' : mat0; (lists[mat] ||= []).push(...list); }
+  if (extra) for (const [mat, list] of Object.entries(extra)) (lists[mat] ||= []).push(...list);
   const group = new THREE.Group(); group.name = 'districtStandIn';
   for (const [mat, list] of Object.entries(lists)) {
     if (!list.length || !MAT[mat]) continue;

@@ -6,6 +6,9 @@ import { buildClouds } from './clouds.js';
 import { buildBackdropJellies } from './jellyfish.js';
 import { buildJelly } from './jelly.js';
 import { JELLIES, TUNNELS } from './jellies.js';
+import { frameLift, playMaterials } from './playground.js';
+import { poolMaterial } from './streets.js';
+import { materials as libMaterials } from './materials/library.js';
 import { buildTunnel } from './tunnel.js';
 import { NavWorld } from './nav.js';
 import { shared as chitinShared } from './materials/chitin.js';
@@ -101,6 +104,7 @@ async function start() {
     say('');
     if (active !== j) { await j.setActive(false); return; } // you turned back while it was building
     await old.setActive(false);
+    applyTentacles();
     aimSun(j.group.position);
     renderer.shadowMap.needsUpdate = true;
   };
@@ -177,6 +181,27 @@ async function start() {
       });
       for (const k of ['templeInside', 'altar']) if (!VIEWS[k].pos) delete VIEWS[k];
     }
+    // round 8: every jelly from outside (the label counts them), from the open side of the ring
+    if (jellies.length > 3) {
+      delete VIEWS.three;
+      const ctr = jellies.reduce((a, j) => a.add(j.group.position), new THREE.Vector3()).multiplyScalar(1 / jellies.length);
+      const ext = Math.max(...jellies.map((j) => j.group.position.distanceTo(ctr)));
+      const away = new THREE.Vector3(0.35, 0, -1).normalize();
+      const word = ['', 'One', 'Both', 'Three', 'Four', 'Five', 'All six'][jellies.length] || 'All';
+      VIEWS.all = { label: `${word} jellies`, pos: up(ctr.clone().addScaledVector(away, ext * 1.25 + 170), ext * 0.5 + 90), target: up(ctr, -40) };
+    }
+    const J4 = jellies[3];
+    if (J4 && J4.cfg.play) {
+      const c = J4.group.position, sp = J4.cfg.spawn, fwd = doorDir(sp.th), sd = doorDir(sp.th + Math.PI / 2), Y0 = -9.5;
+      const a0 = J4.cfg.play.entry, at = (u, r, y) => c.clone().add(new THREE.Vector3(Math.sin(a0 + u * Math.PI * 2) * r, y, Math.cos(a0 + u * Math.PI * 2) * r));
+      const bp = J4.buildings.find((b) => b.spec.fn === 'ballpit');
+      Object.assign(VIEWS, {
+        playPlaza: { label: 'Playground plaza', pos: up(c.clone().addScaledVector(fwd, 21).addScaledVector(sd, -5), Y0 + 1.7), target: up(c, Y0 + 4.5) },
+        playFrame: { label: 'Great Play Frame (climbing)', pos: at(0.62, 3.3, Y0 + 2.4 + 1.62).toArray(), target: at(0.8, 3.4, Y0 + 3.3).toArray() },
+        playground: { label: 'Playground (outside)', pos: up(c.clone().addScaledVector(fwd, 70).addScaledVector(sd, 55), 24), target: up(c, -4) },
+        ...(bp ? { ballpitHall: { label: 'Ball-Pit Hall', pos: bp.toWorld(0.2, bp.R0 - 1.6, bp.base + 1.65).add(c).toArray(), target: bp.toWorld(Math.PI, 1.0, bp.base + 0.4).add(c).toArray() } } : {}),
+      });
+    }
   }
 
   const post = new Post(renderer, scene, camera);
@@ -192,7 +217,11 @@ async function start() {
   const nearDoor = (p) => tunnels.some((T) => T.doors.some((d) => d.ctr.distanceTo(p) < 3.2));
   controls.flyBlocked = (a, b) => jellies.some((j) => !insideBell(j, a) && insideBell(j, b) && !nearDoor(b));
   let quality = initialQuality(Q);
-  const jellyfish = { setTentacleFraction: (f) => { backdrop.setTentacleFraction(f); for (const j of jellies) j.setTentacleFraction(f); } };
+  // round 8: the jellies you're not in show under half their tentacles (they're 350+ m away; it keeps the busiest
+  // views under the triangle budget)
+  let tentF = 1;
+  const applyTentacles = () => { for (const j of jellies) j.setTentacleFraction(j === active ? tentF : tentF * 0.45); };
+  const jellyfish = { setTentacleFraction: (f) => { tentF = f; backdrop.setTentacleFraction(f); applyTentacles(); } };
   const qctx = { renderer, post, sun, jellyfish, clouds };
   const adaptive = new AdaptiveResolution(renderer, post);
   adaptive.enabled = !SHOT && !Q.has('fixedres');
@@ -286,7 +315,7 @@ async function start() {
     warming = true;
     const hidden = []; obj.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
     const prev = renderer.getRenderTarget(); renderer.setRenderTarget(post.enabled ? post.composer.inputBuffer : null);
-    let p; try { p = renderer.compileAsync(obj, camera, scene); } finally { renderer.setRenderTarget(prev); for (const o of hidden) o.visible = false; }
+    let p; try { p = compileEach(obj); } finally { renderer.setRenderTarget(prev); for (const o of hidden) o.visible = false; }
     p.then(() => requestAnimationFrame(() => { try { warmRender(obj); } finally { warming = false; } }));
   };
   // Only the room is drawn: it and the lights go on a spare layer that the camera and the sun's shadow camera
@@ -311,6 +340,47 @@ async function start() {
     }
   };
 
+  // renderer.compile() prepares each material once per call, for the first object it meets, so a material used by
+  // both a plain mesh and a BatchedMesh (or a shadow-receiving and a non-receiving one) only got one of its shader
+  // versions. Compile one representative object per (material, kind of object) instead.
+  const compileEach = (root) => {
+    const seen = new Map();
+    root.traverse((o) => { if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.material) return;
+      for (const m of [].concat(o.material)) { const k = m.uuid + (o.isBatchedMesh ? 'B' : o.isInstancedMesh ? 'I' : o.isSkinnedMesh ? 'S' : '') + (o.receiveShadow ? 'r' : '') + (o.geometry?.attributes.color ? 'c' : ''); if (!seen.has(k)) seen.set(k, o); } });
+    // the shader variant depends on how many lights are on, and the shared room lights hang inside jelly 1's
+    // group, which is hidden while you're far away: switch their branch on for the compile so the count matches
+    const lit = []; for (const l of lightsAll) for (let q = l; q; q = q.parent) if (!q.visible) { lit.push(q); q.visible = true; }
+    try { return Promise.all([...seen.values()].map((o) => renderer.compileAsync(o, camera, scene))); } finally { for (const q of lit) q.visible = false; }
+  };
+  // round 8: the shared materials of the towns you haven't visited yet, in every form the towns draw them (batched
+  // and plain, shadow-receiving or not), compiled once at load behind the loading screen. Each of these used to cost
+  // a 0.2-0.4 s frame the first time it appeared, at a tunnel's midpoint, even with the background compile
+  const warmProxies = () => {
+    const L = libMaterials(), P = playMaterials(), mats = new Set([...Object.values(L), poolMaterial(), P.shell, P.net, P.slide].filter((m) => m && m.isMaterial));
+    const geo = new THREE.BoxGeometry(0.01, 0.01, 0.01); geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(1), 3));
+    const root = new THREE.Group(); root.position.copy(camera.position);
+    for (const m of mats) for (const rs of [true, false]) {
+      const a = new THREE.Mesh(geo, m); a.receiveShadow = rs; root.add(a);
+      const bm = new THREE.BatchedMesh(1, 64, 64, m); bm.addInstance(bm.addGeometry(geo)); bm.receiveShadow = rs; root.add(bm);
+    }
+    scene.add(root);
+    const lit = []; for (const l of lightsAll) for (let q = l; q; q = q.parent) if (!q.visible) { lit.push(q); q.visible = true; }
+    const prev = renderer.getRenderTarget(); renderer.setRenderTarget(post.enabled ? post.composer.inputBuffer : null);
+    const n0 = renderer.info.programs.length, t0 = performance.now();
+    try { renderer.compile(root, camera, scene); } finally { renderer.setRenderTarget(prev); for (const q of lit) q.visible = false; scene.remove(root); }
+    for (const c of root.children) if (c.isBatchedMesh) c.dispose(); geo.dispose();
+    (window.__warmLog ||= []).push({ proxies: mats.size, newProgs: renderer.info.programs.length - n0, ms: Math.round(performance.now() - t0) });
+  };
+  // compile every shader a whole jellyfish needs without blocking a frame (its hidden parts shown for the pass)
+  warmRender.precompile = (root) => {
+    const hidden = []; root.traverse((o) => { if (!o.visible && !o.isLight) { hidden.push(o); o.visible = true; } });
+    const prev = renderer.getRenderTarget(); renderer.setRenderTarget(post.enabled ? post.composer.inputBuffer : null);
+    const n0 = renderer.info.programs.length;
+    let p; try { p = compileEach(root); } finally { renderer.setRenderTarget(prev); for (const o of hidden) o.visible = false; }
+    (window.__warmLog ||= []).push({ precompile: root.name, hidden: hidden.length, newProgs: renderer.info.programs.length - n0 });
+    return p;
+  };
+
   /* ---------------- loop */
   const clock = new THREE.Clock();
   let t = Q.has('t') ? +Q.get('t') : 0;
@@ -330,6 +400,7 @@ async function start() {
       active.warm = active.prewarmed ? 2 : 1;
       const p0 = renderer.info.programs.length, t0 = performance.now();
       active.warmShaders(renderer, camera, scene, post.enabled ? post.composer.inputBuffer : null);
+      if (!warmProxies.done) { warmProxies.done = true; warmProxies(); }
       (window.__warmLog ||= []).push({ jelly: jellies.indexOf(active), stage: active.warm, newProgs: renderer.info.programs.length - p0, ms: Math.round(performance.now() - t0) });
     }
     // a room that finished building last frame: draw it once into a tiny hidden target (with a shadow pass),
@@ -355,7 +426,7 @@ async function start() {
   renderer.setAnimationLoop(() => { const dt = clock.getDelta(); tick(Math.min(dt, 0.1)); statsFrame(dt); adaptive.update(dt); });
   document.getElementById('loading')?.classList.add('done');
 
-  window.__app = {
+  window.__app = { precompile: (r) => warmRender.precompile(r),
     ready: () => true,
     view: (k) => controls.setView(k, true),
     cam: (x, y, z, tx, ty, tz) => { controls.setMode('orbit'); camera.position.set(x, y, z); controls.orbit.target.set(tx, ty, tz); controls.orbit.update(); },
@@ -376,6 +447,7 @@ async function start() {
     },
     interiorStats: () => jellies.flatMap((j) => j.interiors.slots.filter((s) => s.interior).map((s) => ({ id: s.id, ms: Math.round(s.buildMs || 0), slices: s.slices, maxSlice: Math.round(s.maxSliceMs || 0), ...(s.interior.stats || {}) }))),
     activeInterior: () => active.interiors.active?.id ?? null,
+    frameLift: (u) => frameLift(u),
     activeJelly: () => jellies.indexOf(active),
     switching: () => switching > 0,
     setYaw: (y) => { controls.yaw = y; },

@@ -569,7 +569,7 @@ const RECIPES2 = {
     lightsDome(k, b, k.P(Math.PI, k.wallR(Math.PI) - 1.6, 2.3));
   },
 };
-Object.assign(RECIPES, RECIPES2, RECIPES3());
+Object.assign(RECIPES, RECIPES2, RECIPES3(), RECIPES4());
 
 // the upper-floor window nearest to `want` that isn't over the stairwell
 function pickUpperWindow(b, want) {
@@ -792,5 +792,183 @@ function RECIPES3() { return {
     pouf(k, k.P(0, 0.3, H1), { fab: 2 });
     podCluster(k, k.P(0, 0, H1 + 2.8), { n: 3 });
     k.lights.push({ pos: k.P(0, 0, 2.3), intensity: 2.4, distance: 6 }, { pos: k.P(0, 0, H1 + 2.4), intensity: 4, distance: 7 });
+  },
+}; }
+
+
+/* ================================================================== jelly 4: The Playground Bell (round 8) */
+const BALL_FABS = ['teal', 'plum', 'gold', 'emerald', 'violet'];
+/** a little stool: a shell seat on three curved legs */
+function playStool(k, p, { h = 0.5, fab = 0 } = {}) {
+  k.put('lacquerBronze', new THREE.CylinderGeometry(0.2, 0.17, 0.06, 14).translate(0, h, 0), p);
+  for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; k.put('rib', tube([V(Math.sin(a) * 0.18, 0, Math.cos(a) * 0.18), V(Math.sin(a) * 0.1, h - 0.02, Math.cos(a) * 0.1)], 0.024, 3, 4), p); }
+  k.put(k.fab(fab), softBox({ w: 0.17, h: 0.035, d: 0.17, e1: 0.4, e2: 0.9, nu: 14, nv: 5 }).translate(0, h + 0.05, 0), p);
+  k.block(p, 0.25);
+}
+/** a puppet: a soft body on a stick, a nacre head with bead eyes, a tuft of tendrils */
+function puppet(k, p, rot, fab, R) {
+  k.put(fab, new THREE.ConeGeometry(0.11, 0.3, 10).translate(0, -0.15, 0), p, rot);
+  k.put('nacreLight', new THREE.SphereGeometry(0.075, 12, 10).scale(1, 1.15, 1).translate(0, 0.07, 0), p, rot);
+  for (const x of [-0.028, 0.028]) k.put('ribDark', new THREE.SphereGeometry(0.014, 6, 4).translate(x, 0.09, 0.066), p, rot);
+  for (let i = 0; i < 3; i++) k.put('stem', tube([V(0, 0.14, 0), V((i - 1) * 0.05, 0.2, -0.02), V((i - 1) * 0.08, 0.24 + R() * 0.04, -0.04)], 0.007, 3, 3), p, rot);
+  k.put('rib', new THREE.CylinderGeometry(0.008, 0.008, 0.3, 4).translate(0, -0.42, 0), p, rot);
+}
+/** a half-made toy on a bench: a spinning top, a wheeled shell beastie, or a rattle */
+function toyPiece(k, p, rot, kind, R) {
+  if (kind === 0) { k.put('lacquer', new THREE.ConeGeometry(0.08, 0.14, 12).rotateX(Math.PI).translate(0, 0.08, 0), p, rot); k.put(k.fab(R() * 5 | 0), new THREE.CylinderGeometry(0.085, 0.085, 0.03, 14).translate(0, 0.13, 0), p, rot); k.put('rib', new THREE.CylinderGeometry(0.01, 0.01, 0.1, 5).translate(0, 0.19, 0), p, rot); }
+  else if (kind === 1) { const sh = scallop(0.12, 7, 1.0, 0.06); sh.translate(0, 0.08, 0); tint(sh, plateColor(R, R())); k.put('plate', sh, p, rot); for (const [x, z] of [[-0.1, -0.06], [0.1, -0.06], [-0.1, 0.06], [0.1, 0.06]]) k.put('ribDark', new THREE.TorusGeometry(0.03, 0.01, 4, 10).rotateY(Math.PI / 2).translate(x, 0.03, z), p, rot); }
+  else { k.put('nacre', new THREE.SphereGeometry(0.06, 10, 8).translate(0, 0.16, 0), p, rot); k.put('rib', new THREE.CylinderGeometry(0.012, 0.012, 0.14, 5).translate(0, 0.07, 0), p, rot); for (let i = 0; i < 3; i++) k.put('glowTeal', new THREE.SphereGeometry(0.012, 5, 4).translate(Math.sin(i * 2.1) * 0.07, 0.17, Math.cos(i * 2.1) * 0.07), p, rot); }
+}
+function RECIPES4() { return {
+  ballpit(k, b) { // the Ball-Pit Hall: a sunken pit of soft shell beads, a climbing net, a chute, cushions round it
+    const R = k.R, c = k.P(Math.PI, 0.8), pitR = 2.55;
+    // the pit: a padded rim round a sea of soft beads (a few glow at the subtle level)
+    { const prof = [[pitR - 0.15, 0.0], [pitR, 0.05], [pitR + 0.3, 0.42], [pitR + 0.55, 0.46], [pitR + 0.7, 0.3], [pitR + 0.75, 0]].map(([x, y]) => new THREE.Vector2(x, y));
+      k.put('nacre', new THREE.LatheGeometry(prof, 48), c);
+      k.put('rib', new THREE.TorusGeometry(pitR + 0.42, 0.05, 6, 64).rotateX(Math.PI / 2).translate(0, 0.47, 0), c); }
+    k.put('lacquer', new THREE.CircleGeometry(pitR, 40).rotateX(-Math.PI / 2).translate(0, 0.06, 0), c); // the pit floor under the beads
+    for (let i = 0; i < 420; i++) {
+      const a = R() * Math.PI * 2, d = Math.sqrt(R()) * (pitR - 0.12), r = 0.1 + R() * 0.04, y = 0.1 + (i < 200 ? 0 : 0.14) + R() * 0.2 * (1 - (d / pitR) ** 3);
+      const key = i % 47 === 0 ? 'glowTeal' : BALL_FABS[i % 5];
+      k.add(key, new THREE.SphereGeometry(r, 8, 6).translate(c.x + Math.sin(a) * d, c.y + y, c.z + Math.cos(a) * d));
+    }
+    k.blockers.push({ x: c.x, z: c.z, r: pitR + 0.7, y: b.base });
+    // a chute down into the pit from a little platform, and a rope climbing net on the back wall
+    { const st = k.P(Math.PI - 1.0, k.wallR(Math.PI - 1.0) - 1.1), toward = c.clone().sub(st).setY(0).normalize();
+      k.put('lacquer', new THREE.CylinderGeometry(0.55, 0.6, 1.1, 20).translate(0, 0.55, 0), st);
+      k.put('rib', new THREE.TorusGeometry(0.58, 0.05, 6, 24).rotateX(Math.PI / 2).translate(0, 1.12, 0), st);
+      const pts = []; for (let i = 0; i <= 12; i++) { const f = i / 12; pts.push(st.clone().addScaledVector(toward, 0.4 + f * 1.6).setY(b.base + lerp(1.1, 0.45, f * f * (3 - 2 * f)))); }
+      const side = new THREE.Vector3(-toward.z, 0, toward.x);
+      k.add('nacre', gridGeometry(6, 12, (u, v) => { const i = Math.round(v * 12), ang = lerp(-1.2, 1.2, u); return pts[i].clone().addScaledVector(side, Math.sin(ang) * 0.4).add(V(0, 0.4 - Math.cos(ang) * 0.4, 0)); }, { flip: true }));
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2; k.put('rib', tube([V(Math.sin(a) * 0.3, 1.1, Math.cos(a) * 0.3), V(Math.sin(a) * 0.28, 1.9, Math.cos(a) * 0.28)], 0.03, 3, 4), st); }
+      k.block(st, 0.75); }
+    { const th0 = Math.PI + 0.45, th1 = Math.PI + 1.25, rows = 7, cols = 9;
+      for (let j = 0; j <= rows; j++) { const y = 0.3 + (j / rows) * 2.1, pts = []; for (let i = 0; i <= cols; i++) { const th = lerp(th0, th1, i / cols); pts.push(k.P(th, k.wallR(th, y) - 0.25 - 0.05 * Math.sin(i * 1.3), y + 0.04 * Math.sin(i * 2))); } k.add('rib', tube(pts, 0.022, cols * 3, 4)); }
+      for (let i = 0; i <= cols; i++) { const th = lerp(th0, th1, i / cols), pts = []; for (let j = 0; j <= rows; j++) { const y = 0.3 + (j / rows) * 2.1; pts.push(k.P(th, k.wallR(th, y) - 0.25 - 0.05 * Math.sin(i * 1.3), y + 0.04 * Math.sin(i * 2))); } k.add('rib', tube(pts, 0.022, rows * 3, 4)); }
+      k.useWall(th0, th1, 0, 2.6); }
+    // cushions and seats round the hall for the minders, a basket of spare beads, toys
+    for (let i = 0; i < 5; i++) pouf(k, k.P(0.95 + i * 0.32 * (i % 2 ? 1 : -1) * (i > 2 ? 1.6 : 1), 2.6 + R() * 0.5), { r: 0.26 + R() * 0.1, fab: i });
+    shellSeat(k, k.wall(1.75, 0.8).p, k.face(1.75), { fab: 1 }); shellSeat(k, k.wall(-1.75, 0.8).p, k.face(-1.75), { fab: 3 });
+    for (let i = 0; i < 3; i++) basket(k, k.P(-1.3 - i * 0.22, k.wallR(-1.3) - 0.55 - (i % 2) * 0.3), { s: 1.0, fill: i === 1 ? 'glowTeal' : 'podSkin' });
+    shelfArc(k, 2.15, 2.6, [0.8, 1.4], { goods: 'curios' });
+    plant(k, k.wall(0.62, 0.45).p, 0.85); plant(k, k.wall(-0.62, 0.45).p, 0.85);
+    podCluster(k, c.clone().setY(b.base + 3.0), { n: 5, spread: 0.8 });
+    k.lights.push({ pos: c.clone().setY(b.base + 2.9), intensity: 5.5, distance: 9 }, { pos: k.P(0, 1.2, 2.2), intensity: 1.8, distance: 6 });
+  },
+  puppet(k, b) { // the Puppet & Story Pod: a little curtained stage, puppets on hooks, a story-teller's chair, cushion rows
+    const R = k.R, st = k.wall(Math.PI, 1.0, 0, 1.5);
+    const sp = st.p, rot = st.rotY;
+    k.put('lacquer', softBox({ w: 0.95, h: 0.22, d: 0.5, e1: 0.25, e2: 0.25, nu: 16, nv: 6 }).translate(0, 0.22, 0), sp, rot);
+    k.put('rib', tube([V(-1.0, 0, 0.45), V(-1.05, 1.4, 0.45), V(-0.6, 2.25, 0.45), V(0, 2.45, 0.45), V(0.6, 2.25, 0.45), V(1.05, 1.4, 0.45), V(1.0, 0, 0.45)], 0.07, 48, 7), sp, rot);
+    const off = V(Math.sin(rot), 0, Math.cos(rot)), sd = V(Math.cos(rot), 0, -Math.sin(rot));
+    for (const s2 of [-1, 1]) hangingCloth(k, sp.clone().addScaledVector(sd, s2 * 0.72).addScaledVector(off, 0.42).setY(b.base + 1.25), rot, { w: 0.55, h: 1.8, fab: 'plum', seed: s2 * 3 });
+    hangingCloth(k, sp.clone().addScaledVector(off, 0.44).setY(b.base + 2.05), rot, { w: 1.7, h: 0.35, fab: 'gold', point: true, seed: 2 });
+    for (let i = 0; i < 3; i++) puppet(k, sp.clone().addScaledVector(sd, (i - 1) * 0.42).addScaledVector(off, 0.1).setY(b.base + 0.95), rot, k.fab(i), R);
+    k.block(sp, 1.05);
+    // puppets hanging from a rail along the side wall
+    for (const s2 of [1, -1]) { const th0 = s2 * 1.6, th1 = s2 * 2.35, rail = [];
+      for (let i = 0; i <= 10; i++) { const th = lerp(th0, th1, i / 10); rail.push(k.P(th, k.wallR(th, 1.9) - 0.25, 1.95)); }
+      k.add('rib', tube(rail, 0.025, 20, 5)); k.useWall(th0, th1, 1.2, 2.2);
+      for (let i = 0; i < 4; i++) { const q = rail[1 + i * 3].clone(); q.y -= 0.42; puppet(k, q, k.face(lerp(th0, th1, (1 + i * 3) / 10)), k.fab(i + 1), R); } }
+    // the story-teller's chair beside the stage, and rows of cushions facing it
+    const ch = k.P(Math.PI - 0.75, k.wallR(Math.PI - 0.75) - 1.0); shellSeat(k, ch, Math.atan2(k.P(0, 0.5).x - ch.x, k.P(0, 0.5).z - ch.z), { fab: 2, s: 1.15 });
+    for (let row = 0; row < 2; row++) for (let i = 0; i < 4 - row; i++) pouf(k, k.P((i - (3 - row) / 2) * 0.42, 0.7 + row * 0.9), { r: 0.24, fab: i + row });
+    rug(k, k.P(0, 1.0), 1.5);
+    { const sh = k.wall(-0.75, 0.4); storage(k, sh.p, { n: 1, s: 0.6 }); }
+    plant(k, k.wall(0.7, 0.45).p, 0.75);
+    sconce(k, Math.PI - 0.55, 2.2); sconce(k, Math.PI + 0.55, 2.2);
+    podCluster(k, k.P(0, 0.6, 3.1), { n: 3 });
+    k.lights.push({ pos: sp.clone().addScaledVector(off, 1.4).setY(b.base + 2.3), intensity: 3.2, distance: 6 }, { pos: k.P(0, 0.6, 2.8), intensity: 2.2, distance: 7 });
+  },
+  snacks(k, b) { // the Snack Stall: a counter round a griddle, jars of treats, hanging dried fruit, stools
+    const R = k.R;
+    counter(k, Math.PI - 1.0, Math.PI + 1.0, k.wallR(Math.PI) - 1.15);
+    const gp = k.P(Math.PI, k.wallR(Math.PI) - 0.45);
+    // the griddle: a dark plate over a bed of coals in a shell ring (the fire glow level)
+    k.put('bodyFine', new THREE.CylinderGeometry(0.42, 0.48, 0.75, 20).translate(0, 0.375, 0), gp);
+    k.put('fire', new THREE.CircleGeometry(0.36, 20).rotateX(-Math.PI / 2).translate(0, 0.76, 0), gp);
+    k.put('metal', new THREE.CylinderGeometry(0.4, 0.4, 0.025, 24).translate(0, 0.86, 0), gp);
+    for (let i = 0; i < 4; i++) k.put('nacreLight', new THREE.CylinderGeometry(0.06, 0.07, 0.02, 10).translate((R() - 0.5) * 0.4, 0.885, (R() - 0.5) * 0.4), gp);
+    k.block(gp, 0.55);
+    for (let i = 0; i < 12; i++) { const th = Math.PI + (i / 11 - 0.5) * 1.8; item(k, k.P(th, k.wallR(Math.PI) - 1.15 + (R() - 0.5) * 0.3, 1.0), R() * 6, i % 3 ? 'jars' : 'pots'); }
+    shelfArc(k, Math.PI - 1.2, Math.PI - 0.55, [0.9, 1.45, 2.0], { goods: 'jars' }); shelfArc(k, Math.PI + 0.55, Math.PI + 1.2, [0.9, 1.45, 2.0], { goods: 'jars' });
+    hangingFood(k, k.P(Math.PI, k.wallR(Math.PI) - 1.0), { r: 0.75, y: 2.1 });
+    for (let i = 0; i < 4; i++) playStool(k, k.P(Math.PI + (i - 1.5) * 0.42, k.wallR(Math.PI) - 2.0), { fab: i });
+    // a little table by the door for eating at, with two more stools
+    const tc = k.P(1.4, k.wallR(1.4) - 1.1); table(k, tc, { r: 0.42, h: 0.62, seed: 421 }); playStool(k, tc.clone().add(V(0.6, 0, 0.2)), { h: 0.45, fab: 2 });
+    for (let i = 0; i < 3; i++) basket(k, k.P(-1.35 - i * 0.25, k.wallR(-1.35) - 0.5 - (i % 2) * 0.25), { s: 0.9, fill: 'podSkin' });
+    rug(k, k.P(0, 0.4), 1.2);
+    k.lights.push({ pos: gp.clone().setY(b.base + 2.2), intensity: 3.0, distance: 6 }, { pos: k.P(0, 0.4, 2.4), intensity: 2.0, distance: 6 });
+  },
+  playfamily(k, b) { // a playground family house: bunks for the young, toy shelves, a family table, the parents' bed
+    const R = k.R, flip = R() < 0.5 ? 1 : -1;
+    { const { p, rotY } = k.wall(flip * 2.5, 1.2, 0, 2); podBed(k, p, rotY, { w: 0.9, l: 1.1, fab: 0, seed: b.spec.seed + 1 }); }
+    // the bunks: two pod beds stacked on four posts, with a little ladder
+    { const { p, rotY } = k.wall(-flip * 2.2, 0.95, 0, 2.4);
+      podBed(k, p, rotY, { w: 0.55, l: 0.85, canopy: false, fab: 2, seed: b.spec.seed + 2 });
+      podBed(k, p.clone().setY(p.y + 1.15), rotY, { w: 0.55, l: 0.85, canopy: false, fab: 3, seed: b.spec.seed + 3 });
+      for (const [x, z] of [[-0.62, -0.92], [0.62, -0.92], [-0.62, 0.92], [0.62, 0.92]]) k.put('rib', tube([V(x, 0, z), V(x, 2.05, z)], 0.045, 3, 6), p, rotY);
+      for (let i = 0; i < 5; i++) k.put('ribDark', new THREE.CylinderGeometry(0.025, 0.025, 0.4, 5).rotateZ(Math.PI / 2).translate(0, 0.25 + i * 0.3, 1.0), p, rotY);
+      for (const x of [-0.2, 0.2]) k.put('rib', tube([V(x, 0, 1.0), V(x, 1.6, 1.0)], 0.03, 3, 5), p, rotY); }
+    const tc = k.P(Math.PI, 0.35); table(k, tc, { r: 0.62, seed: b.spec.seed + 4 }); seatsAround(k, tc, 4, 1.15, Math.PI / 4, 1); rug(k, tc, 1.7); // set back, so no seat ends up in the doorway
+    shelfArc(k, flip * 1.1, flip * 1.62, [0.6, 1.15, 1.7]); // toys and curios on the shelves
+    for (let i = 0; i < 6; i++) toyPiece(k, k.P(flip * lerp(1.15, 1.55, R()), k.wallR(1.4) - 0.3, [0.6, 1.15][i % 2] + 0.02), R() * 6, i % 3, R);
+    storage(k, k.wall(0.62, 0.55).p, { n: 2, s: 0.7 });
+    plant(k, k.wall(-0.62, 0.45).p, 0.8);
+    sconce(k, flip * Math.PI, 2.2); sconce(k, -flip * 1.9, 2.2);
+    mobile(k, k.P(-flip * 2.2, k.wallR(2.2) - 1.0, 2.6), { r: 0.32, speed: 0.25 });
+    podCluster(k, k.P(0, 0, 3.4), { n: 4 });
+    lightsDome(k, b, k.P(flip * 2.5, k.wallR(2.5) - 1.4, 2.3));
+  },
+  minders(k, b) { // the Minders' Lodge: a first-aid shelf and lost-and-found below; up top a watch post over the frame
+    const R = k.R, T = b.tower, H1 = T.H1;
+    towerLevels(k);
+    // first-aid: a shelf of jars and rolled bandage-fronds under a softly glowing teal emblem
+    shelfArc(k, Math.PI + 0.35, Math.PI + 1.05, [0.8, 1.3, 1.8], { goods: 'jars' });
+    { const th = Math.PI + 0.7, p = k.P(th, k.wallR(th, 2.3) - 0.06, 2.35), rot = k.face(th);
+      k.put('glowTeal', new THREE.TorusGeometry(0.16, 0.035, 6, 24), p, rot); k.put('glowTeal', new THREE.CylinderGeometry(0.03, 0.03, 0.26, 6), p, rot); k.put('glowTeal', new THREE.CylinderGeometry(0.03, 0.03, 0.26, 6).rotateZ(Math.PI / 2), p, rot); }
+    { const cot = k.wall(Math.PI - 0.55, 0.85, 0, 1.4); podBed(k, cot.p, cot.rotY, { w: 0.5, l: 0.85, canopy: false, fab: 1, seed: 461 }); }
+    // the lost-and-found: an open chest spilling toys
+    { const ch = k.P(-1.5, T.ri + 0.55); k.put('lacquer', softBox({ w: 0.38, h: 0.22, d: 0.28, e1: 0.2, e2: 0.2, nu: 12, nv: 6 }).translate(0, 0.22, 0), ch, k.face(-1.5));
+      k.put('lacquerBronze', new THREE.BoxGeometry(0.8, 0.04, 0.3).rotateX(-1.1).translate(0, 0.55, -0.32), ch, k.face(-1.5));
+      for (let i = 0; i < 5; i++) toyPiece(k, ch.clone().add(V((R() - 0.5) * 0.5, 0.36 + R() * 0.05, (R() - 0.5) * 0.4)), R() * 6, i % 3, R);
+      k.block(ch, 0.5); }
+    const tc = k.P(0.35, 0.4); table(k, tc, { r: 0.42, h: 0.7, fruit: false, seed: 462 }); playStool(k, tc.clone().add(V(0.55, 0, 0.1)), { fab: 0 });
+    for (let i = 0; i < 3; i++) item(k, tc.clone().add(V((R() - 0.5) * 0.4, 0.7, (R() - 0.5) * 0.4)), R() * 6, 'scrolls');
+    // up top: benches under the windows that look out over the Great Play Frame, a spyglass, a speaking-shell
+    const wt = pickUpperWindow(b, Math.PI);
+    spyglass(k, k.P(wt, T.rU - 0.8, H1), k.face(wt) + Math.PI); k.blockers[k.blockers.length - 1].y = b.base + H1;
+    wallBench(k, wt + 0.7, wt + 1.6, { level: H1, fab: 1 });
+    gong(k, k.P(wt - 1.3, T.rU - 0.85, H1), k.face(wt - 1.3) + Math.PI, { r: 0.32 }); k.blockers[k.blockers.length - 1].y = b.base + H1;
+    pouf(k, k.P(0, 0.3, H1), { fab: 2 });
+    podCluster(k, k.P(0, 0, H1 + 2.8), { n: 3 });
+    k.lights.push({ pos: k.P(0, 0, 2.3), intensity: 2.4, distance: 6 }, { pos: k.P(0, 0, H1 + 2.4), intensity: 4, distance: 7 });
+  },
+  toyshop(k, b) { // the Toy Workshop: two benches of half-made toys, racks of tools, mobiles turning overhead
+    const R = k.R;
+    for (const th of [Math.PI - 0.55, Math.PI + 0.55]) {
+      const wb = k.wall(th, 0.75, 0, 0.9); workbench(k, wb.p, wb.rotY, { len: 1.5 });
+      for (let i = 0; i < 4; i++) toyPiece(k, wb.p.clone().add(V((R() - 0.5) * 0.9, 0.9, (R() - 0.5) * 0.3)), R() * 6, i % 3, R);
+      playStool(k, k.P(th, k.wallR(th) - 1.55), { fab: Math.round(th * 2) });
+    }
+    toolRack(k, Math.PI, 1.6, { width: 1.0 });
+    // a big toy in the middle being finished: a shell rocking-beast on curved runners
+    { const c = k.P(0, 1.2), rot = b.yaw + Math.PI / 2;
+      for (const sd of [-1, 1]) k.put('rib', tube([V(-0.75, 0.12, sd * 0.25), V(0, 0.0, sd * 0.25), V(0.75, 0.12, sd * 0.25)], 0.04, 12, 6), c, rot);
+      const body = softBox({ w: 0.45, h: 0.2, d: 0.18, e1: 0.7, e2: 0.8, nu: 16, nv: 8 }); body.translate(0, 0.42, 0); k.put('lacquerBronze', body, c, rot);
+      const sh = scallop(0.38, 9, 1.0, 0.12); sh.translate(0, 0.62, 0); tint(sh, plateColor(R, 0.4)); k.put('plate', sh, c, rot);
+      k.put('nacreLight', new THREE.SphereGeometry(0.14, 14, 10).translate(0.5, 0.7, 0), c, rot);
+      for (const z of [-0.06, 0.06]) k.put('ribDark', new THREE.SphereGeometry(0.025, 6, 4).translate(0.62, 0.74, z), c, rot);
+      for (const x of [-0.25, 0.25]) for (const sd of [-1, 1]) k.put('rib', tube([V(x, 0.1, sd * 0.25), V(x, 0.3, sd * 0.12)], 0.03, 3, 4), c, rot);
+      k.block(c, 0.85); }
+    // mobiles of shells and beads turning overhead, shelves of finished toys, baskets of parts
+    for (let i = 0; i < 3; i++) mobile(k, k.P(Math.PI + (i - 1) * 0.9, k.wallR(Math.PI) - 2.2, 2.55), { r: 0.3 + R() * 0.1, speed: 0.2 + R() * 0.2 });
+    shelfArc(k, 1.3, 1.95, [0.7, 1.25, 1.8]); shelfArc(k, -1.3, -1.95, [0.7, 1.25, 1.8]);
+    for (let i = 0; i < 8; i++) { const th = (i < 4 ? 1 : -1) * lerp(1.35, 1.9, (i % 4) / 3); toyPiece(k, k.P(th, k.wallR(th, 1.25) - 0.25, [0.7, 1.25][i % 2] + 0.02), R() * 6, i % 3, R); }
+    for (let i = 0; i < 3; i++) basket(k, k.P(0.95 + i * 0.22, k.wallR(0.95) - 0.5 - (i % 2) * 0.3), { s: 0.9, fill: i === 1 ? 'nacre' : 'podSkin' });
+    plant(k, k.wall(-0.65, 0.45).p, 0.8);
+    rug(k, k.P(0, 1.2), 1.4);
+    podCluster(k, k.P(0, 0.8, 3.4), { n: 4 });
+    k.lights.push({ pos: k.P(Math.PI, 2.0, 2.4), intensity: 4.5, distance: 8 }, { pos: k.P(0, 1.2, 2.4), intensity: 2.0, distance: 6 });
   },
 }; }
