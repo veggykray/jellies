@@ -132,7 +132,7 @@ export function* buildStreetsSteps({ ramp = null, ring = null, plaza = null, exi
   if (plaza) {
     // a round plaza: paving from under the middle building out to the edge, with a ring of inlaid
     // glowing studs, planters of glow plants and seed pods, and lamps round the rim
-    const r0 = plaza.basin ? plaza.basin.r1 + 0.55 : 8;
+    const r0 = plaza.basin ? plaza.basin.r1 + 0.55 : (plaza.r0 ?? 8);
     const pg = gridGeometry(200, 8, (u, v) => { const th = u * TAU, r = lerp(r0, RR, v); return pol(th, r, floorAt(r) + 0.035); }, { closeU: true });
     planarUV(pg, 2.6); pave.push(pg);
     for (const rs of [RR - 2.2]) for (let i = 0; i < 64; i++) { const th = (i / 64) * TAU, q = pol(th, rs, floorAt(rs) + 0.05); const st = new THREE.SphereGeometry(0.07, 8, 5); st.scale(1, 0.5, 1); st.translate(q.x, q.y, q.z); beadsPlaza.push(st); }
@@ -287,7 +287,7 @@ export function* buildStreetsSteps({ ramp = null, ring = null, plaza = null, exi
     lamp(p.x, p.z, th + (out ? Math.PI : 0), 2.8 + R() * 0.5, floorAt(r));
   }
   // plaza planters: glow plants and seed pods in pairs between the lamps
-  if (plaza) for (let k = 0; k < 11; k++) {
+  if (plaza && !plaza.market) for (let k = 0; k < 11; k++) {
     const th = (k / 11) * TAU + 0.21, r = RR - 3.6;
     if (spurAngles.some((s) => Math.abs(wrap(th - s.th)) < s.half + 0.12)) continue;
     const p = pol(th, r), y = floorAt(r);

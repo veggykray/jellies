@@ -450,3 +450,68 @@ and **1.45 M triangles** (budget 250 / 1.5 M).
 - Still left: when a walk starts within seconds of loading, the first rooms by jelly 1's tunnel-3 door (the
   Stargazer and the Workshop) can cost a 0.3–0.5 s frame the first time they're shown. They appear before their
   warm-up queue has run.
+
+## Round 9: the Drift Bazaar, tunnel 4, first-load room warm-up
+
+### What keeps it fast with five jellies
+- **The market** (`src/bazaar.js`) is merged per shared material: 14 meshes for the whole Grand Awning, the food court,
+  every stall, the lantern strings and the clutter. Everything that moves (stall canopies, hanging goods, lantern strings)
+  shares the Playground's motion shader (`motionPatch` in `src/playground.js`), so it costs nothing on the CPU. Only the
+  awning's plates and ribs cast shadows. A first trim took the market from 293 k to 236 k triangles (fewer tube segments
+  on the awning rims, legs and stall posts, smaller hanging beads).
+- **Jelly 1's platform from far away**: when you're in another jellyfish, the hero platform keeps only its deck and
+  underside. Its railings, lamps, coral, plants, glowing beads and tendrils are hidden: about 16 draw calls and 230 k
+  triangles saved from every view in jellies 2–5.
+- **Backdrop jellies** no longer draw their stalk glow rings, stalk core or rim beads (a pixel or two at 600 m+):
+  15 draw calls saved in every outdoor view.
+- **Far tunnels**: when you're in neither of a tunnel's two jellyfish, its skin swaps to a coarse index (a quarter of the
+  triangles). That brought the hero front view back to 1.48 M once tunnel 4 joined it.
+- **Walking rules**: a jellyfish's obstacles are skipped outright when you're more than 60 m from it, and the market's
+  hundreds of stall obstacles are bucketed on a 2 m grid. navcheck went from over 15 minutes (it timed out) to 5 minutes.
+- **First-load stutter (left from round 8)**: the two rooms nearest each tunnel door of the starting jellyfish (for
+  jelly 1: the Stargazer and the Workshop by tunnel 3) are now built, compiled and drawn once behind the loading screen
+  (about 3–4 s on the throttled laptop). Starting a walk right after loading no longer hits a 0.3–0.5 s frame there.
+
+### Costs measured on their own (Medium)
+| Part | Draw calls | Triangles | Guide |
+|---|---|---|---|
+| Bazaar stand-in | 5 | 10 k | ≤ 8 / ≤ 60 k (aim ≤ 5 / 12 k) |
+| Tunnel 4 (355 m door to door) | 5 | 39 k near, about 26 k far | ≤ 6 / ≤ 40 k |
+| The Bazaar (jelly you're in): market / district / streets / jelly body | 14 / 8 / 12 / 12 | 236 k / 216 k / 109 k / 113 k | ≤ 170 / ≤ 1.1 M for the whole jelly |
+| Bazaar rooms: Tea Hall / Guild / Weigh-House / Lantern-Maker / Cloth / Curios / Porters | 32 / 28 / 23 / 23 / 24 / 29 / 27 | 176 k / 207 k / 82 k / 111 k / 96 k / 113 k / 146 k | ≤ 60 / ≤ 250 k |
+
+Each room builds in 6–10 slices, the biggest slice taking 32–76 ms.
+
+### Frame rate (`node tools/perf.mjs`, Medium, 1536×760 @ 2.5×; full output in shots/round9/perf-r9-medium.txt)
+**Caution on fps:** during this run the laptop's GPU was hot (86–89 °C) and throttled to 930 MHz (normal boost is
+2100 MHz), see shots/round9/gpu.txt. Most views read about 60 fps / 16.7 ms, a few 20–40 fps, against 120–300 fps in
+round 8. That is the throttling, not the scene: draw calls and triangles are what to compare, and those are reliable.
+
+| View | draw calls | triangles | end of round 8 |
+|---|---|---|---|
+| wide | 160 | 1010 k | 159 / 984 k |
+| front (busiest) | 210 | 1479 k | 209 / 1454 k (1500 k before the far-tunnel trim) |
+| Five jellies | 201 | 1187 k | (four: 180 / 1089 k) |
+| tunnel 4 / in tunnel 4 | 80 / 92 | 372 k / 391 k | new |
+| Bazaar square (under the awning) | 118 | 863 k | new |
+| Market lane | 101 | 861 k | new |
+| Bazaar (outside) | 102 | 731 k | new |
+| Tea & Food Hall | 110 | 871 k | new |
+| Guild / Weigh-House / Lantern-Maker / Cloth / Curios / Porters | 200 / 93 / 104 / 104 / 127 / 195 | 1384 k / 690 k / 811 k / 669 k / 825 k / 1233 k | new |
+| Great Play Frame / Snack Stall / Assembly gallery | 195 / 196 / 191 | 1238 k / 1276 k / 1230 k | 206 / 1439 k, 194 / 1416 k, 210 / 1439 k |
+
+Worst views: **210 draw calls** (front) and **1.48 M triangles** (front). Budget is 250 / 1.5 M. Views inside jellies 2–5
+dropped by up to 200 k triangles thanks to the far-platform trim. The worst spot in the screenshot run was outside the
+Tea & Food Hall door: 248 calls / 1.62 M before the trims, about 219 / 1.30 M after.
+
+### Walking and shadows
+- networkcheck (shots/round9/networkcheck.txt): 5 jellies, 4 tunnels, graph connected, no bell over two doors, route
+  1 → 2 → 3 → 5 found, all 8 walks end in the right jellyfish (worst frames 85–175 ms).
+- tunnelwalk, tunnel 4 run on its own (shots/round9/tunnelwalk/): swap at s = 0.50–0.51, worst frame 124 ms going back.
+  Going forward hit a 1.24 s frame, but navcheck was running in parallel then (every frame was already 60–100 ms).
+  In the networkcheck run on its own, the worst forward frame was 94 ms.
+- navcheck (shots/round9/navcheck.txt): every building's ground floor and every tower's upper floor reachable, plus the
+  food court, all four market lanes, the outer walk and the reserved-door gap. Fixed on the way: the Porters' Rest stair
+  was pinched to a half-metre gap by the tower's narrow waist. Up on a tower's stair the wall margin is now 0.1 m.
+- shadowcheck on Medium and High (shots/round9/shadows/): 0.00 at the Bazaar plaza, the Tea & Food Hall and every older
+  spot. Tunnels show 0.02–0.24 on single frames: that's the tube swaying between renders, as in round 8.

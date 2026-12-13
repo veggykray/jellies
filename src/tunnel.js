@@ -164,6 +164,11 @@ export function buildTunnel(fromDoor, toDoor, { seed = 61, colorA, colorB, emiss
   mg.setAttribute('aTun', new THREE.Float32BufferAttribute(mtun, 2));
   mg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   mg.setIndex(midx); mg.computeVertexNormals();
+  // round 9: a far version of the skin (every other ring point and row, a quarter of the triangles) for when you're
+  // in neither of this tunnel's jellyfish; the shell, petals and tendrils stay as they are
+  const fidx = []; for (let j = 0; j < rows; j += 2) for (let i = 0; i < ringN; i += 2) { const j2 = Math.min(rows, j + 2), a = j * (ringN + 1) + i, b = j2 * (ringN + 1) + i; fidx.push(a, b, a + 2, b, b + 2, a + 2); }
+  const idxNear = mg.index, idxFar = new THREE.Uint32BufferAttribute(fidx, 1);
+  let isFar = false;
   const em = emissive || new THREE.Color(0.14, 0.14, 0.18);
   const mk = (side, op) => swayingMembrane(membraneMaterial({ color: new THREE.Color(1, 1, 1), emissive: em, opacity: op, fres: 0.9, side, breath: 0, repeat: [7, Math.round(L / 2.1)], net: true, glow: 0.6, vein: 3.5, height: 12 }), U);
   const memIn = new THREE.Mesh(mg, mk(THREE.BackSide, 0.11)); memIn.renderOrder = 1; memIn.name = 'tunnelInside';
@@ -334,6 +339,8 @@ export function buildTunnel(fromDoor, toDoor, { seed = 61, colorA, colorB, emiss
       return _ride.copy(sideH).multiplyScalar(w.side).setY(w.y);
     },
     /** returns true while a door is moving */
+    /** round 9: far = you're in neither end jellyfish (swaps the skin to its coarse index) */
+    setFar(far) { if (far === isFar) return; isFar = far; mg.setIndex(far ? idxFar : idxNear); },
     update(t, dt, cam) {
       let moving = false;
       for (const dr of doors) {

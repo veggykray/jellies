@@ -45,25 +45,28 @@ const landAt = (u) => { let b = 0; for (const L of F.landings) b = Math.max(b, 1
 const rOutAt = (u) => lerp(F.rOut, F.rLand, landAt(u));
 
 /* ------------------------------------------------------------------ shared materials (made once) */
+/** the vertex motion every moving part shares (round 9: also the Bazaar's awnings, goods and lantern strings):
+ *  rotate about a pivot aPiv round axis aAx by aSw.x * sin(t * aSw.y + aSw.z) + aSw.w * t, plus wobble aWob */
+export function motionPatch(sh) {
+  sh.uniforms.uTime = jellyTime;
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', `#include <common>
+      uniform float uTime; attribute vec3 aPiv; attribute vec3 aAx; attribute vec4 aSw; attribute vec4 aWob;
+      vec3 playRot(vec3 v, vec3 k, float a) { float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }`)
+    .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+      float pAng = aSw.x * sin(uTime * aSw.y + aSw.z) + aSw.w * uTime;
+      objectNormal = playRot(objectNormal, aAx, pAng);`)
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+      transformed = aPiv + playRot(transformed - aPiv, aAx, pAng);
+      if (aWob.z > 0.0) { float dd = distance(transformed.xz, aWob.xy) / aWob.z; transformed.y += 0.055 * sin(uTime * 2.4 + aWob.w) * max(0.0, 1.0 - dd * dd); }`);
+}
 let PM = null;
 export function playMaterials() {
   if (PM) return PM;
   // everything that moves: swinging (aPiv/aAx/aSw), spinning (aSw.w) and wobbling (aWob)
   const shell = new THREE.MeshPhysicalMaterial({ name: 'playShell', vertexColors: true, roughness: 0.28, metalness: 0.15, clearcoat: 0.8, clearcoatRoughness: 0.15,
     iridescence: 0.7, iridescenceIOR: 1.45, iridescenceThicknessRange: [240, 680], sheen: 0.3, sheenColor: new THREE.Color(0.5, 0.8, 0.7), envMapIntensity: 0.9 });
-  shell.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = jellyTime;
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>
-        uniform float uTime; attribute vec3 aPiv; attribute vec3 aAx; attribute vec4 aSw; attribute vec4 aWob;
-        vec3 playRot(vec3 v, vec3 k, float a) { float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }`)
-      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-        float pAng = aSw.x * sin(uTime * aSw.y + aSw.z) + aSw.w * uTime;
-        objectNormal = playRot(objectNormal, aAx, pAng);`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        transformed = aPiv + playRot(transformed - aPiv, aAx, pAng);
-        if (aWob.z > 0.0) { float dd = distance(transformed.xz, aWob.xy) / aWob.z; transformed.y += 0.055 * sin(uTime * 2.4 + aWob.w) * max(0.0, 1.0 - dd * dd); }`);
-  };
+  shell.onBeforeCompile = (sh) => motionPatch(sh);
   shell.customProgramCacheKey = () => 'playShell';
   // rope nets: a canvas of knotted diamond mesh, cut out with alpha test (one draw call for every net)
   const cv = document.createElement('canvas'); cv.width = cv.height = 128;
@@ -83,7 +86,7 @@ export function playMaterials() {
 /* ------------------------------------------------------------------ moving-part attributes */
 const ZERO3 = [0, 0, 0];
 /** tag a geometry's vertices with how they move */
-function motion(g, { piv = ZERO3, ax = ZERO3, sw = [0, 0, 0, 0], wob = [0, 0, 0, 0], color = null } = {}) {
+export function motion(g, { piv = ZERO3, ax = ZERO3, sw = [0, 0, 0, 0], wob = [0, 0, 0, 0], color = null } = {}) {
   g = g.index ? g.toNonIndexed() : g;
   const n = g.attributes.position.count;
   const fill = (k, v) => { const a = new Float32Array(n * v.length); for (let i = 0; i < n; i++) a.set(v, i * v.length); g.setAttribute(k, new THREE.BufferAttribute(a, v.length)); };

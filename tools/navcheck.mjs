@@ -1,5 +1,5 @@
-// Walkability check: flood-fill the layered walking rules from jelly 1's platform, through tunnel 1
-// into jelly 2 and through tunnel 2 into jelly 3 (round 7), and report which buildings (ground floor and, for towers, the upper floor; for the
+// Walkability check: flood-fill the layered walking rules from jelly 1's platform, through every tunnel
+// into every jelly (round 9: five jellies, four tunnels), and report which buildings (ground floor and, for towers, the upper floor; for the
 // Assembly Hall its gallery and dais) you can reach on foot.
 import { chromium } from 'playwright-core';
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -43,7 +43,7 @@ const res = await page.evaluate(() => {
     out[b.spec.id] = r;
   }
   // round 8: the Playground's Great Play Frame (each landing, the look-out), both slides and the bouncy pads
-  for (const J of app.jellies) if (J.play) {
+  for (const J of app.jellies) if (J.play && J.cfg.play) {
     const o = J.group.position, Y0 = J.play.Y0 + o.y, a0 = J.play.a0, pc = (th, r) => [o.x + Math.sin(th) * r, o.z + Math.cos(th) * r];
     const hitAt = (th, r, y, rad = 1.0, dy = 0.3) => { const [cx, cz] = pc(th, r); return pts.some(([x, z, yy]) => Math.hypot(x - cx, z - cz) < rad && Math.abs(yy - y) < dy); };
     const lift = (u) => app.frameLift(u);
@@ -53,6 +53,15 @@ const res = await page.evaluate(() => {
     f.slideA_top = hitAt(a0 + 0.02, 5.4, Y0 + lift(1.0), 0.8, 0.5); f.slideB_top = hitAt(a0 + Math.PI - 0.02, 5.4, Y0 + lift(1.5), 0.8, 0.5);
     f.pads = pts.some(([x, z, yy]) => yy > Y0 + 0.1 && yy < Y0 + 0.6 && Math.hypot(x - pc(a0 + 3.4, 14.5)[0], z - pc(a0 + 3.4, 14.5)[1]) < 4.5);
     out['playframe:' + J.cfg.id] = f;
+  }
+  // round 9: the Drift Bazaar: under the Grand Awning (the food court), each market lane, the outer walk, the jetty paths
+  for (const J of app.jellies) if (J.cfg.market) {
+    const o = J.group.position, Y0 = J.play.Y0 + o.y, a0 = J.cfg.market.entry, pc = (th, r) => [o.x + Math.sin(th) * r, o.z + Math.cos(th) * r];
+    const hitAt = (th, r, rad = 1.0) => { const [cx, cz] = pc(th, r); return pts.some(([x, z, yy]) => Math.hypot(x - cx, z - cz) < rad && Math.abs(yy - Y0) < 0.4); };
+    const m = { foodCourt: hitAt(a0, 4.2) && hitAt(a0 + Math.PI, 4.2) && hitAt(a0 + Math.PI / 2, 8.2), reservedGap: hitAt(J.cfg.market.reserved, 26) };
+    const cuts = J.play.aves.map((a) => ((a - a0) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)).sort((a, b) => a - b);
+    cuts.forEach((c, i) => { const n = i + 1 < cuts.length ? cuts[i + 1] : cuts[0] + 2 * Math.PI; m['lane' + (i + 1)] = hitAt(a0 + (c + n) / 2, 15.0); m['outerWalk' + (i + 1)] = hitAt(a0 + (c + n) / 2, 20.7, 0.8); });
+    out['market:' + J.cfg.id] = m;
   }
   const hc = app.jellies[0].house.main.center;
   out.hero = { ground: pts.some(([x, z, y]) => Math.hypot(x - hc.x, z - hc.z) < 1.5) };

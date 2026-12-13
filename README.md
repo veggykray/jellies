@@ -122,6 +122,40 @@ shaders are prepared while you're still in the tunnel. The Temple spire's bare m
 girdle of scales, pearl inlay and tendril tassels. The temple frescos are real murals now, and the Temple bell is
 a deeper violet-indigo with silver veins.
 
+## The Drift Bazaar and the fourth tunnel (round 9)
+
+A fifth jellyfish, **the Drift Bazaar**, floats about 420 m beyond the Temple of the Tide. Its bell is
+saffron-gold with bronze ribs and amber-bronze tentacles. **Tunnel 4** leaves the Temple between two shrine
+pods, using the Temple's last free door. It sweeps across with a warm gold colour wash. So you can now walk
+1 → 2 → 3 → 5 and back.
+
+In the middle stands **the Grand Awning**: a huge canopy of overlapping shell plates on eight curved bronze
+legs, with a crown of lamp pods. Under it is **the food court**: a round cook-counter with a band of little shell
+plates, built round a glowing coal basin with a kettle on a tripod and pots hanging overhead. Round it stand six
+pearl-topped tables with stools. **Strings of lanterns** run out from the crown and round from pole to pole,
+swaying gently. Around the awning, **three curved market lanes** are lined with open stalls of six kinds:
+spice, cloth, glassware, curios, sweets and pots. Each stall has a counter, horn posts, a flapping canopy, hanging
+goods, and goods on the counter and back shelf. Crates, sacks and baskets are piled everywhere behind them. All
+the movement (canopies, hanging goods, lanterns) is done on the graphics card.
+
+| Building | Shape | Inside |
+|---|---|---|
+| The Tea & Food Hall | hall (a long hall with a deep skirt of lifted plates, like an awning) | two long tables with benches, a kettle bar along the back, shell chairs round a low tea table, a wall of tea bowls, hanging lamps |
+| The Traders' Guild House | tower (17.6 m, with an open belvedere at the top) | a ledger hall with a stamp-and-seal desk and banners; a gallery of ledgers up the stairs |
+| The Weigh-House | dome | a great balance in the middle, weights in racks, a tally wall, sacks waiting to be weighed |
+| The Lantern-Maker's | dome (tall, lantern-shaped) | shelves of lantern stock (only a few lit), wire frames on the bench, the furnace corner |
+| The Dye & Cloth House | hall | bolts of cloth on racks, three dye vats, drying lines overhead, a loom |
+| The Curio Shop | dome (onion) | crowded shelves all round, cabinets, a counter at the back |
+| The Porters' Rest | tower (a stacked tower) | a stove, packs piled up and hung, benches below; bunks up top |
+
+**Key 5** (or the jellyfish button) drops you under the Grand Awning, facing the food court. New views: *Five
+jellies*, *Tunnel 4*, *In tunnel 4*, *Bazaar square*, *Market lane*, *Bazaar (outside)* and *Tea & Food Hall*.
+The Bazaar's second door, for tunnel 6 to jelly 6 in round 10, is kept clear at angle -2.49 (see `J5_T6` in
+`src/jellies.js`).
+
+Also new this round: the rooms beside the starting jellyfish's tunnel doors are furnished behind the loading
+screen. Starting a walk right after loading no longer stutters when you pass them.
+
 ## The town (12 buildings)
 
 | Building | Type | What it is | Inside |
@@ -174,6 +208,8 @@ src/platform.js            paved island, ribbed bridge, round platform + shelter
 src/props.js               alien street props: sealed seed pods, tendril lamps, coral-rib balustrades, shell pots
 src/jellies.js             the list of jellyfish (the Chitin Quarter, the Assembly Bell, the Temple of the Tide, the
                            Playground Bell), their buildings, and the tunnels
+src/bazaar.js              the Drift Bazaar's market: the Grand Awning, the food court, the stall lanes (six stall kinds),
+                           lantern strings and clutter, and its stand-in
 src/playground.js          the Playground's play park: the Great Play Frame (walkable spiral, landings, look-out), slide
                            tubes, swing pods, carousel, bouncy pads, benches (all motion in one vertex shader)
 src/jelly.js               buildJelly(): one jellyfish + platform + hero house + town + streets + interiors + walking rules;

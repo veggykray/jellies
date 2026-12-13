@@ -569,7 +569,7 @@ const RECIPES2 = {
     lightsDome(k, b, k.P(Math.PI, k.wallR(Math.PI) - 1.6, 2.3));
   },
 };
-Object.assign(RECIPES, RECIPES2, RECIPES3(), RECIPES4());
+Object.assign(RECIPES, RECIPES2, RECIPES3(), RECIPES4(), RECIPES5());
 
 // the upper-floor window nearest to `want` that isn't over the stairwell
 function pickUpperWindow(b, want) {
@@ -970,5 +970,248 @@ function RECIPES4() { return {
     rug(k, k.P(0, 1.2), 1.4);
     podCluster(k, k.P(0, 0.8, 3.4), { n: 4 });
     k.lights.push({ pos: k.P(Math.PI, 2.0, 2.4), intensity: 4.5, distance: 8 }, { pos: k.P(0, 1.2, 2.4), intensity: 2.0, distance: 6 });
+  },
+}; }
+
+
+/* ================================================================== jelly 5: The Drift Bazaar (round 9) */
+// a squat teapot (lacquered bronze, pearl lid) and cups round it on a tabletop at p (p.y = the table top)
+function teaSet(k, p, R, n = 3) {
+  const pot = new THREE.SphereGeometry(0.12, 14, 10); pot.scale(1, 0.8, 1); pot.translate(0, 0.1, 0); k.put('lacquerBronze', pot, p);
+  k.put('nacreLight', new THREE.SphereGeometry(0.06, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.18, 0), p);
+  k.put('lacquerBronze', tube([V(0.1, 0.08, 0), V(0.18, 0.12, 0), V(0.22, 0.18, 0)], 0.02, 6, 5, false, (t) => 1 - 0.5 * t), p, R() * 6);
+  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + R(); k.put('nacreLight', new THREE.CylinderGeometry(0.045, 0.034, 0.08, 10).translate(Math.sin(a) * 0.28, 0.04, Math.cos(a) * 0.28), p); }
+}
+// a big kettle on a ring stand over a small hearth
+function kettleHearth(k, p, { r = 0.6, s = 1 } = {}) {
+  hearth(k, p, { r });
+  const kt = new THREE.LatheGeometry([[0, 0], [0.3, 0.03], [0.42, 0.22], [0.4, 0.45], [0.26, 0.58], [0.2, 0.64], [0.22, 0.7], [0, 0.7]].map(([a, b]) => new THREE.Vector2(a * s, b * s)), 20);
+  kt.translate(0, 0.62, 0); k.put('lacquerBronze', kt, p);
+  for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; k.put('metal', tube([V(Math.sin(a) * r * 0.95, 0, Math.cos(a) * r * 0.95), V(Math.sin(a) * 0.38 * s, 0.6, Math.cos(a) * 0.38 * s)], 0.03, 6, 5), p); }
+  k.put('lacquerBronze', tube([V(0.38 * s, 0.95, 0), V(0.6 * s, 1.02, 0), V(0.7 * s, 1.18, 0)], 0.045, 8, 6, false, (t) => 1 - 0.5 * t), p);
+}
+// a wire lantern frame (dark metal meridians round an egg); lit = a small glowing pod inside (lamp level, small)
+function wireLantern(k, p, { s = 1, lit = false, rot = 0 } = {}) {
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, pts = []; for (let j = 0; j <= 8; j++) { const f = j / 8, r = Math.sin(f * Math.PI) * 0.15 * s; pts.push(V(Math.sin(a) * r, f * 0.34 * s, Math.cos(a) * r)); } k.put('metal', tube(pts, 0.008, 12, 3), p, rot); }
+  k.put('lacquerBronze', new THREE.ConeGeometry(0.08 * s, 0.07 * s, 8).translate(0, 0.37 * s, 0), p, rot);
+  if (lit) k.put('podSkin', new THREE.SphereGeometry(0.07 * s, 10, 8).scale(1, 1.25, 1).translate(0, 0.16 * s, 0), p, rot);
+}
+// bolts of cloth lying on a rack of shelves following the wall between two angles
+function boltRack(k, th0, th1, heights, { level = 0 } = {}) {
+  const R = k.R;
+  k.useWall(th0, th1, level + Math.min(...heights) - 0.15, level + Math.max(...heights) + 0.4, level);
+  for (const h of heights) {
+    const y = level + h, rr = (th, d) => k.wallR(th, y) - 0.02 - d;
+    k.add('lacquer', gridGeometry(20, 1, (u, v) => k.P(lerp(th0, th1, u), rr(lerp(th0, th1, u), v * 0.42), y), { flip: true }));
+    const lip = []; for (let i = 0; i <= 10; i++) { const th = lerp(th0, th1, i / 10); lip.push(k.P(th, rr(th, 0.42), y - 0.02)); } k.add('rib', tube(lip, 0.026, 20, 5));
+    let th = th0 + 0.06;
+    while (th < th1 - 0.05) {
+      const rb = 0.075 + R() * 0.03, p = k.P(th, rr(th, 0.21), y + rb);
+      k.put(k.fab(Math.floor(R() * 5)), new THREE.CylinderGeometry(rb, rb, 0.42, 12).rotateX(Math.PI / 2), p, k.face(th));
+      th += (rb * 2 + 0.03) / k.wallR(th, y);
+    }
+  }
+  for (const th of [th0, th1]) k.add('rib', tube([k.P(th, k.wallR(th, 1) - 0.05, level), k.P(th, k.wallR(th, 2) - 0.05, level + Math.max(...heights) + 0.1)], 0.035, 4, 5));
+}
+// a drying line across the room with cloths hanging from it
+function dryingLine(k, a, b, y, n, R) {
+  const pts = []; for (let i = 0; i <= 10; i++) { const f = i / 10; pts.push(a.clone().lerp(b, f).setY(y - Math.sin(f * Math.PI) * 0.12)); }
+  k.add('rib', tube(pts, 0.012, 20, 3));
+  const dir = b.clone().sub(a).setY(0).normalize(), rot = Math.atan2(dir.z, -dir.x) + Math.PI / 2;
+  for (let i = 0; i < n; i++) { const f = (i + 0.5) / n, q = a.clone().lerp(b, f); q.y = y - Math.sin(f * Math.PI) * 0.12 - 0.42; hangingCloth(k, q, rot, { w: 0.42, h: 0.8, fab: k.fab(i), seed: i * 2 + R() }); }
+}
+function RECIPES5() { return {
+  teahall(k, b) { // the Tea & Food Hall: two long tables, a kettle bar, hanging lamps, the kitchen behind
+    const R = k.R, rotAx = b.yaw - Math.PI / 2;
+    for (const sd of [-1, 1]) {
+      const tc = k.P(sd * Math.PI / 2, 2.35); longTable(k, tc, rotAx, { len: 3.4 });
+      for (const f of [-0.33, 0.33]) teaSet(k, tc.clone().add(V(Math.sin(b.yaw) * f * 3.4, 0.81, Math.cos(b.yaw) * f * 3.4)), R, 3);
+      for (const f of [-0.42, 0, 0.42]) hangingPod(k, tc.clone().add(V(Math.sin(b.yaw) * f * 3.0, 2.55, Math.cos(b.yaw) * f * 3.0)), { cord: 0.6, r: 0.12 });
+    }
+    // the kettle bar across the back, the kitchen behind it: a hearth with a great kettle, pots, hanging food
+    const rb = k.wallR(Math.PI) - 1.55;
+    counter(k, Math.PI - 0.62, Math.PI + 0.62, rb);
+    for (let i = 0; i < 4; i++) teaSet(k, k.P(Math.PI + (i - 1.5) * 0.3, rb, 1.02), R, 2);
+    kettleHearth(k, k.P(Math.PI, k.wallR(Math.PI) - 0.65), { r: 0.5, s: 0.9 });
+    hangingFood(k, k.P(Math.PI + 0.55, k.wallR(Math.PI) - 0.9), { r: 0.55, y: 2.2 });
+    shelfArc(k, Math.PI - 1.15, Math.PI - 0.62, [0.95, 1.5, 2.05], { goods: 'pots' }); shelfArc(k, Math.PI + 0.75, Math.PI + 1.15, [0.95, 1.5], { goods: 'jars' });
+    for (let i = 0; i < 4; i++) shellSeat(k, k.P(Math.PI + (i - 1.5) * 0.3, rb - 0.75), k.face(Math.PI + (i - 1.5) * 0.3) + Math.PI, { fab: i, s: 0.75 });
+    // sacks of tea leaves and baskets by the door
+    for (let i = 0; i < 3; i++) basket(k, k.P(1.05 + i * 0.18, k.wallR(1.1) - 0.5 - (i % 2) * 0.3), { s: 0.9, fill: i === 1 ? 'nacre' : 'podSkin' });
+    plant(k, k.wall(-0.9, 0.5).p, 0.8);
+    rug(k, k.P(0, 0.6), 1.3);
+    k.lights.push({ pos: k.P(Math.PI, 1.8, 2.4), intensity: 4.2, distance: 8 }, { pos: k.P(0, 1.5, 2.4), intensity: 2.6, distance: 7 });
+  },
+  guild(k, b) { // the Traders' Guild House: a ledger hall with a stamp-and-seal desk below; a gallery of ledgers up top; banners
+    const R = k.R, T = b.tower, H1 = T.H1;
+    towerLevels(k);
+    // the stamp-and-seal desk: a lacquered desk with stamps, wax pots, a seal press and open ledgers
+    { const dp = k.P(0.35, 0.45), rot = k.face(0.35);
+      k.put('lacquer', softBox({ w: 0.65, h: 0.06, d: 0.38, e1: 0.2, e2: 0.15, nu: 16, nv: 4 }).translate(0, 0.76, 0), dp, rot);
+      for (const sx of [-1, 1]) k.put('lacquerBronze', softBox({ w: 0.14, h: 0.36, d: 0.32, e1: 0.25, e2: 0.2, nu: 10, nv: 6 }).translate(sx * 0.5, 0.36, 0), dp, rot);
+      for (let i = 0; i < 4; i++) { k.put('lacquerBronze', new THREE.CylinderGeometry(0.03, 0.04, 0.09, 8).translate(-0.4 + i * 0.1, 0.87, 0.18), dp, rot); k.put('nacre', new THREE.SphereGeometry(0.03, 8, 6).translate(-0.4 + i * 0.1, 0.94, 0.18), dp, rot); }
+      k.put('metal', tube([V(0.35, 0.82, -0.15), V(0.35, 1.15, -0.15), V(0.2, 1.2, -0.05)], 0.03, 8, 5), dp, rot); // the seal press
+      k.put('lacquerBronze', new THREE.CylinderGeometry(0.08, 0.08, 0.05, 12).translate(0.2, 1.05, -0.05), dp, rot);
+      k.put('nacreLight', new THREE.BoxGeometry(0.4, 0.015, 0.28).rotateY(0.15).translate(-0.05, 0.83, -0.05), dp, rot); // an open ledger
+      k.put('glowWarm', new THREE.SphereGeometry(0.035, 8, 6).translate(-0.55, 0.86, -0.15), dp, rot); // a sealing-wax lamp
+      shellSeat(k, dp.clone().add(V(Math.sin(rot) * -0.75, 0, Math.cos(rot) * -0.75)), rot, { fab: 1, s: 0.85 });
+      k.block(dp, 0.8); }
+    shelfArc(k, Math.PI + 0.35, Math.PI + 1.05, [0.8, 1.3, 1.8], { goods: 'scrolls' });
+    storage(k, k.P(-1.5, T.ri + 0.45), { n: 2, s: 0.65 });
+    // banners of the trading houses on the walls, below and above
+    for (const [th, lvl] of [[Math.PI - 0.5, 0], [-1.0, H1], [1.0, H1], [Math.PI, H1]]) { const p = k.P(th, k.wallR(th, lvl + 1.6) - 0.12, lvl + 1.7); hangingCloth(k, p, k.face(th) + Math.PI, { w: 0.5, h: 1.3, fab: k.fab(Math.round(th * 3) & 3), point: true, seed: th }); k.useWall(th - 0.2, th + 0.2, lvl + 0.9, lvl + 2.4, lvl); }
+    // up top: the ledger gallery, walls of ledgers, a long reading bench and a chart table of trade routes
+    shelfArc(k, 0.55, 1.4, [0.7, 1.2, 1.7], { goods: 'scrolls', level: H1 }); shelfArc(k, -1.4, -0.55, [0.7, 1.2, 1.7], { goods: 'scrolls', level: H1 });
+    wallBench(k, Math.PI - 0.7, Math.PI + 0.3, { level: H1, fab: 2 });
+    { const tc = k.P(0, 0.35, H1); table(k, tc, { r: 0.55, h: 0.72, fruit: false, seed: 522 }); for (let i = 0; i < 4; i++) item(k, tc.clone().add(V((R() - 0.5) * 0.5, 0.74, (R() - 0.5) * 0.5)), R() * 6, 'scrolls'); k.blockers[k.blockers.length - 1].y = b.base + H1; }
+    podCluster(k, k.P(0, 0, H1 + 2.9), { n: 3 });
+    k.lights.push({ pos: k.P(0, 0.4, 2.3), intensity: 2.6, distance: 6 }, { pos: k.P(0, 0, H1 + 2.4), intensity: 4, distance: 7 });
+  },
+  weighhouse(k, b) { // the Weigh-House: a great balance in the middle, weights in racks, a tally wall, sacks waiting
+    const R = k.R, c = k.P(0, 0.2);
+    // the great balance: a ribbed pillar, a bronze beam, two pans on chains (tilted a little: something is being weighed)
+    k.put('nacre', new THREE.CylinderGeometry(0.55, 0.65, 0.18, 24).translate(0, 0.09, 0), c);
+    k.put('rib', tube([V(0, 0.15, 0), V(0.05, 1.2, 0), V(0, 2.45, 0)], 0.1, 12, 8, false, (t) => 1.4 - 0.5 * t), c, b.yaw);
+    const tilt = 0.08, beam = (x) => V(x * Math.cos(tilt), 2.5 + x * Math.sin(tilt), 0);
+    k.put('lacquerBronze', tube([beam(-1.15), beam(0), beam(1.15)], 0.045, 16, 6), c, b.yaw + Math.PI / 2);
+    k.put('nacre', new THREE.SphereGeometry(0.12, 12, 8).translate(0, 2.5, 0), c);
+    k.put('lacquerBronze', tube([V(0, 2.5, 0), V(0, 2.95, 0)], 0.03, 3, 5).translate(0, 0, 0), c); k.put('lacquerBronze', new THREE.ConeGeometry(0.06, 0.25, 8).translate(0, 3.05, 0), c);
+    for (const sd of [-1, 1]) {
+      const top = beam(sd * 1.1), panY = top.y - 1.35;
+      for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; k.put('metal', tube([top, V(top.x + Math.sin(a) * 0.38, panY + 0.06, Math.cos(a) * 0.38)], 0.008, 3, 3), c, b.yaw + Math.PI / 2); }
+      k.put('lacquerBronze', new THREE.SphereGeometry(0.42, 18, 6, 0, Math.PI * 2, Math.PI * 0.72, Math.PI * 0.28).rotateX(Math.PI).translate(top.x, panY + 0.36, 0), c, b.yaw + Math.PI / 2);
+      if (sd < 0) k.put('bodyFine', new THREE.SphereGeometry(0.22, 10, 8).scale(1, 0.8, 1).translate(top.x, panY + 0.16, 0), c, b.yaw + Math.PI / 2); // a sack being weighed
+      else for (let i = 0; i < 3; i++) k.put('metal', new THREE.CylinderGeometry(0.07 - i * 0.015, 0.07 - i * 0.015, 0.07, 10).translate(top.x, panY + 0.1 + i * 0.07, 0), c, b.yaw + Math.PI / 2);
+    }
+    k.block(c, 1.4);
+    // racks of graduated weights along the walls (bronze and dark metal, biggest at the bottom)
+    for (const [th0, th1] of [[Math.PI - 1.15, Math.PI - 0.45], [Math.PI + 0.45, Math.PI + 1.15]]) {
+      k.useWall(th0, th1, 0.2, 1.6);
+      for (const [h, s0] of [[0.35, 1.0], [0.85, 0.7], [1.3, 0.45]]) {
+        const rr = (th) => k.wallR(th, h) - 0.25;
+        k.add('lacquer', gridGeometry(16, 1, (u, v) => k.P(lerp(th0, th1, u), rr(lerp(th0, th1, u)) + 0.22 - v * 0.44, h), { flip: true }));
+        for (let th = th0 + 0.06; th < th1 - 0.04; th += (0.22 * s0 + 0.05) / rr(th)) { const wgt = new THREE.CylinderGeometry(0.1 * s0, 0.11 * s0, 0.14 * s0, 12); wgt.translate(0, h + 0.07 * s0, 0); k.put(R() < 0.5 ? 'metal' : 'lacquerBronze', wgt, k.P(th, rr(th)).setY(b.base)); }
+      }
+    }
+    // the tally wall: a pale panel of glowing tally marks in fives (the subtle level)
+    { const th0 = -1.25, th1 = -0.6, y0 = 0.9, y1 = 2.1;
+      k.add('nacreLight', gridGeometry(12, 4, (u, v) => k.P(lerp(th0, th1, u), k.wallR(lerp(th0, th1, u), lerp(y0, y1, v)) - 0.03, lerp(y0, y1, v)), { flip: true }));
+      for (let row = 0; row < 5; row++) for (let g = 0; g < 4; g++) for (let m = 0; m < 5; m++) {
+        if (R() < 0.12 && g === 3) continue;
+        const u = 0.06 + (g * 0.24 + m * 0.04), th = lerp(th0, th1, u), y = lerp(y0 + 0.12, y1 - 0.14, row / 4), rr = k.wallR(th, y) - 0.05;
+        const mk = m < 4 ? new THREE.BoxGeometry(0.012, 0.14, 0.01) : new THREE.BoxGeometry(0.012, 0.21, 0.01).rotateZ(1.1).translate(-0.06, 0, 0);
+        k.put('thread', mk, k.P(th, rr, y), k.face(th));
+      }
+      k.useWall(th0, th1, y0, y1); }
+    // sacks and crates waiting to be weighed, a clerk's stool and a ledger lectern
+    for (let i = 0; i < 5; i++) { const th = 0.75 + i * 0.16, p = k.P(th, k.wallR(th) - 0.45 - (i % 2) * 0.35); k.put('bodyFine', new THREE.SphereGeometry(0.24, 10, 8).scale(1, 1.2, 0.9).translate(0, 0.27, 0), p, R() * 6); k.block(p, 0.35); }
+    storage(k, k.wall(-1.75, 0.5).p, { n: 2, s: 0.7 });
+    lectern(k, k.P(-0.95, k.wallR(-0.95) - 1.3), k.face(-0.95) + Math.PI);
+    sconce(k, Math.PI, 2.2); sconce(k, -1.9, 2.2);
+    podCluster(k, k.P(0, 0.3, 3.6), { n: 4 });
+    lightsDome(k, b, k.P(-0.9, k.wallR(-0.9) - 1.3, 2.3));
+  },
+  lanternmaker(k, b) { // the Lantern-Maker's: shelves of lantern stock (few lit), wire frames on the bench, the furnace corner
+    const R = k.R;
+    // the furnace corner: a hearth under a flared bronze hood, tongs and a quench tub
+    { const fp = k.P(Math.PI - 0.6, k.wallR(Math.PI - 0.6) - 0.75);
+      hearth(k, fp, { r: 0.5 });
+      k.put('bodyFine', new THREE.CylinderGeometry(0.18, 0.62, 0.7, 18, 1, true).translate(0, 1.85, 0), fp);
+      k.put('bodyFine', new THREE.CylinderGeometry(0.16, 0.18, 1.4, 12, 1, true).translate(0, 2.9, 0), fp);
+      const tub = k.P(Math.PI - 1.15, k.wallR(Math.PI - 1.15) - 0.55); k.put('bodyFine', new THREE.CylinderGeometry(0.3, 0.26, 0.5, 16).translate(0, 0.25, 0), tub); k.put('water', new THREE.CircleGeometry(0.27, 16).rotateX(-Math.PI / 2).translate(0, 0.49, 0), tub); k.block(tub, 0.4); }
+    // the bench of wire frames being made
+    { const wb = k.wall(Math.PI + 0.55, 0.75, 0, 0.9); workbench(k, wb.p, wb.rotY, { len: 1.5 });
+      for (let i = 0; i < 4; i++) wireLantern(k, wb.p.clone().add(V((R() - 0.5) * 0.9, 0.9, (R() - 0.5) * 0.25)), { s: 0.7 + R() * 0.3, lit: false, rot: R() * 6 });
+      shellSeat(k, k.P(Math.PI + 0.55, k.wallR(Math.PI + 0.55) - 1.55), k.face(Math.PI + 0.55) + Math.PI, { fab: 1, s: 0.8 }); }
+    // shelves of lantern stock: most dark, one in four softly lit
+    for (const [th0, th1] of [[1.0, 1.75], [-1.75, -1.0]]) {
+      k.useWall(th0, th1, 0.6, 2.3);
+      for (const h of [0.7, 1.3, 1.9]) {
+        const rr = (th) => k.wallR(th, h) - 0.24;
+        k.add('lacquer', gridGeometry(16, 1, (u, v) => k.P(lerp(th0, th1, u), rr(lerp(th0, th1, u)) + 0.2 - v * 0.4, h), { flip: true }));
+        let i = 0; for (let th = th0 + 0.07; th < th1 - 0.05; th += 0.36 / rr(th), i++) wireLantern(k, k.P(th, rr(th), h), { s: 0.8, lit: i % 4 === 1, rot: k.face(th) });
+      }
+    }
+    // lanterns hanging from the ceiling on cords, a few lit
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2 + 0.3, p = k.P(a, 1.3 + (i % 2) * 0.7, 2.2 + (i % 3) * 0.2);
+      k.add('rib', tube([p.clone().setY(b.base + 3.3), p.clone().setY(p.y + 0.38)], 0.01, 2, 3)); wireLantern(k, p, { s: 1.0, lit: i % 3 === 0 }); }
+    // spools of wire, sheets of nacre for the panels
+    for (let i = 0; i < 3; i++) { const p = k.P(0.75 + i * 0.12, k.wallR(0.75) - 0.45); k.put('metal', new THREE.TorusGeometry(0.12, 0.06, 6, 14).rotateX(Math.PI / 2).translate(0, 0.07 + i * 0.13, 0), p); }
+    k.block(k.P(0.87, k.wallR(0.75) - 0.45), 0.3);
+    storage(k, k.wall(-0.7, 0.5).p, { n: 1, s: 0.6 });
+    rug(k, k.P(0, 0.4), 1.2);
+    k.lights.push({ pos: k.P(Math.PI - 0.6, 1.5, 2.2), intensity: 3.6, distance: 7 }, { pos: k.P(0, 0.5, 2.5), intensity: 2.2, distance: 6.5 });
+  },
+  clothhouse(k, b) { // the Dye & Cloth House: bolts on racks, three dye vats, drying lines overhead, a loom
+    const R = k.R;
+    boltRack(k, Math.PI - 1.25, Math.PI - 0.45, [0.5, 1.05, 1.6]); boltRack(k, Math.PI + 0.45, Math.PI + 1.25, [0.5, 1.05, 1.6]);
+    // the dye vats: shell tubs of glossy dye (saffron, plum, teal), a stirring paddle in one
+    const dyes = [new THREE.Color(0.95, 0.62, 0.08), new THREE.Color(0.5, 0.1, 0.35), new THREE.Color(0.08, 0.45, 0.5)];
+    for (let i = 0; i < 3; i++) {
+      const th = 1.1 + i * 0.55, p = k.P(th, k.wallR(th) - 1.05);
+      k.put('bodyFine', new THREE.CylinderGeometry(0.45, 0.4, 0.62, 20, 1, true).translate(0, 0.31, 0), p);
+      k.put('rib', new THREE.TorusGeometry(0.45, 0.05, 6, 24).rotateX(Math.PI / 2).translate(0, 0.62, 0), p);
+      k.put('plate', tint(new THREE.CircleGeometry(0.43, 20).rotateX(-Math.PI / 2).translate(0, 0.55, 0), dyes[i]), p);
+      if (i === 1) k.put('rib', tube([V(0.1, 0.4, 0), V(0.25, 1.0, 0.1), V(0.35, 1.35, 0.15)], 0.025, 6, 4), p);
+      k.block(p, 0.6);
+    }
+    // a loom against the side wall
+    { const lm = k.wall(-1.35, 0.75, 0, 1.8); loom(k, lm.p, lm.rotY, { w: 1.3, h: 1.7 }); }
+    // drying lines across the room with cloths hanging from them
+    for (const f of [-0.8, 0.6]) {
+      const a = k.P(Math.PI / 2 + f * 0.6, k.wallR(Math.PI / 2, 2.3) - 0.2, 2.35), bb = k.P(-Math.PI / 2 - f * 0.6, k.wallR(-Math.PI / 2, 2.3) - 0.2, 2.35);
+      dryingLine(k, a, bb, 2.35, 5, R);
+    }
+    // a cutting table with a bolt unrolled on it
+    { const tc = k.P(0, 1.0); longTable(k, tc, b.yaw - Math.PI / 2, { len: 1.8, benches: false });
+      k.put(k.fab(2), new THREE.BoxGeometry(1.4, 0.01, 0.6).translate(0, 0.82, 0), tc, b.yaw - Math.PI / 2);
+      k.put(k.fab(2), new THREE.CylinderGeometry(0.08, 0.08, 0.6, 12).rotateX(Math.PI / 2).translate(0.72, 0.9, 0), tc, b.yaw - Math.PI / 2); }
+    for (let i = 0; i < 3; i++) basket(k, k.P(-0.85 - i * 0.18, k.wallR(-0.85) - 0.5 - (i % 2) * 0.3), { s: 0.9, fill: 'nacre' });
+    podCluster(k, k.P(0, 0.5, 3.3), { n: 4 });
+    k.lights.push({ pos: k.P(Math.PI, 2.0, 2.4), intensity: 4.0, distance: 8 }, { pos: k.P(0, 1.2, 2.4), intensity: 2.4, distance: 7 });
+  },
+  curios(k, b) { // the Curio Shop: crowded shelves all round, cabinets, a counter at the back
+    const R = k.R;
+    counter(k, Math.PI - 0.75, Math.PI + 0.75, k.wallR(Math.PI) - 1.15);
+    for (let i = 0; i < 10; i++) item(k, k.P(Math.PI + (i / 9 - 0.5) * 1.3, k.wallR(Math.PI) - 1.15 + (R() - 0.5) * 0.25, 1.0), R() * 6, 'curios');
+    shelfArc(k, Math.PI - 1.35, Math.PI - 0.8, [0.7, 1.2, 1.7, 2.2]); shelfArc(k, Math.PI + 0.8, Math.PI + 1.35, [0.7, 1.2, 1.7, 2.2]);
+    shelfArc(k, 0.75, 1.3, [0.6, 1.1, 1.6], { goods: 'goods' }); shelfArc(k, -1.3, -0.75, [0.6, 1.1, 1.6], { goods: 'goods' });
+    // glass-fronted cabinets of small treasures
+    for (const th of [1.55, -1.55]) { const { p, rotY } = k.wall(th, 0.4, 0, 1.6);
+      k.put('lacquer', softBox({ w: 0.4, h: 0.85, d: 0.22, e1: 0.15, e2: 0.15, nu: 12, nv: 8 }).translate(0, 0.85, 0), p, rotY);
+      k.put('glass', new THREE.PlaneGeometry(0.66, 1.3).translate(0, 0.95, 0.23), p, rotY);
+      for (let i = 0; i < 6; i++) k.put(['glowTeal', 'nacre', 'podSkin', 'nacreLight'][i % 4], new THREE.SphereGeometry(0.05, 8, 6).translate((i % 3 - 1) * 0.2, 0.55 + Math.floor(i / 3) * 0.5, 0.08), p, rotY);
+      k.block(p, 0.5); }
+    // a stuffed skyray hanging from the ceiling, and mobiles of shells
+    { const p = k.P(0.3, 0.6, 2.9), wing = gridGeometry(10, 4, (u, v) => V((u - 0.5) * 1.6, -Math.abs(u - 0.5) * 0.3 + Math.sin(u * Math.PI) * 0.08, (v - 0.5) * 0.5 * (1 - Math.abs(u - 0.5) * 1.4)));
+      tint(wing, new THREE.Color(0.4, 0.55, 0.6)); k.put('plate', wing, p, b.yaw + 0.4); k.put('rib', tube([V(0, 0, 0.25), V(0, -0.05, -0.5), V(0, 0, -1.0)], 0.02, 8, 4), p, b.yaw + 0.4);
+      k.add('rib', tube([p.clone().setY(p.y + 0.6), p], 0.008, 2, 3)); }
+    mobile(k, k.P(-0.6, 1.2, 2.6), { r: 0.32, speed: 0.2 });
+    storage(k, k.P(0.95, k.wallR(0.95) - 1.05), { n: 2, s: 0.6 });
+    rug(k, k.P(0, 0.5), 1.15);
+    sconce(k, Math.PI - 0.5, 2.3); sconce(k, Math.PI + 0.5, 2.3);
+    podCluster(k, k.P(0, 0.3, 3.4), { n: 3 });
+    k.lights.push({ pos: k.P(Math.PI, 1.4, 2.4), intensity: 3.0, distance: 6.5 }, { pos: k.P(0, 0.6, 2.4), intensity: 2.0, distance: 6 });
+  },
+  porters(k, b) { // the Porters' Rest: a stove, packs piled and hung, benches below; bunks up top
+    const R = k.R, T = b.tower, H1 = T.H1;
+    towerLevels(k);
+    kettleHearth(k, k.P(0.35, 0.55), { r: 0.42, s: 0.7 });
+    k.block(k.P(0.35, 0.55), 0.6);
+    // packs: humped sacks with strap rings, a pile by the wall and more on pegs
+    for (let i = 0; i < 5; i++) { const p = k.P(-1.4 + (R() - 0.5) * 0.3, T.ri + 0.4 + (i % 2) * 0.25); const s = 0.8 + R() * 0.4;
+      k.put('bodyFine', new THREE.SphereGeometry(0.22 * s, 10, 8).scale(1, 1.35, 0.8).translate(0, 0.28 * s + (i > 2 ? 0.35 : 0), 0), p, R() * 6);
+      k.put('rib', new THREE.TorusGeometry(0.12 * s, 0.018, 4, 12).translate(0, 0.42 * s + (i > 2 ? 0.35 : 0), 0.15 * s), p, R() * 6); }
+    k.block(k.P(-1.4, T.ri + 0.5), 0.55);
+    shelfArc(k, Math.PI + 0.35, Math.PI + 1.05, [0.9, 1.5], { goods: 'pots' });
+    { const wb = k.wall(Math.PI - 0.55, 0.45, 0, 1.0); k.put('lacquerBronze', softBox({ w: 0.7, h: 0.04, d: 0.2, e1: 0.25, e2: 0.2, nu: 16, nv: 4 }).translate(0, 0.45, 0), wb.p, wb.rotY); k.block(wb.p, 0.6); }
+    // up top: three bunks round the wall, each with a pack at its foot, a lamp pod between
+    for (const [i, th] of [Math.PI - 0.6, Math.PI + 0.6, 1.25].entries()) {
+      const { p, rotY } = k.wall(th, 0.85, H1, 1.4); podBed(k, p, rotY, { w: 0.55, l: 0.9, canopy: false, fab: i, seed: 571 + i }); k.blockers[k.blockers.length - 1].y = b.base + H1;
+      const q = k.P(th + 0.35, k.wallR(th + 0.35, H1 + 1) - 0.4, H1); k.put('bodyFine', new THREE.SphereGeometry(0.2, 10, 8).scale(1, 1.3, 0.8).translate(0, 0.26, 0), q, R() * 6);
+    }
+    pouf(k, k.P(0, 0.3, H1), { fab: 2 });
+    podCluster(k, k.P(0, 0, H1 + 2.6), { n: 3 });
+    k.lights.push({ pos: k.P(0.35, 0.5, 2.0), intensity: 2.8, distance: 6 }, { pos: k.P(0, 0, H1 + 2.3), intensity: 3.5, distance: 7 });
   },
 }; }

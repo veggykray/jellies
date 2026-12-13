@@ -22,12 +22,12 @@ props come out different), and its own set of buildings built from the shared ki
 | 2 | **The Assembly Bell** (done, round 6) | one huge domed meeting hall in tiered shell seating round a central glowing pool, plus a speaker's spire and two antechambers | deep teal bell, pearl ribs | big-span hall shell (ribbed vault), tiered seating ring, a "voice" lens over the pool |
 | 3 | **The Temple of the Tide** (done, round 7) | a tall spiral temple, shrine pods round a reflecting basin, a processional path winding up the bell wall | violet-indigo bell, silver veins | spiral ramp kit (reuse the tower stair maths at large scale), altar, hanging censers, wall frescos as glowing vein patterns |
 | 4 | **The Playground Bell** (done, round 8) | the Great Play Frame (a walk-up climbing ribcage with nets, rungs, landings and a look-out), slide tubes, swing pods, a shell carousel, bouncy pads, seven play buildings | coral-orange bell, mint veins | (built: `src/playground.js`, six new building shapes) |
-| 5 | **The Drift Bazaar** (idea) | a market of stalls under canopy plates, hanging goods, a central food court | saffron / bronze bell | stall kit (counter + canopy + hanging goods, from the trading hall pieces), awnings, crowds of crates |
+| 5 | **The Drift Bazaar** (done, round 9) | the Grand Awning (a shell-plate canopy on eight legs) over a food court, three curved lanes of open stalls (six kinds), swaying lantern strings, seven market buildings | saffron-gold bell, bronze ribs | (built: `src/bazaar.js`, four new building shapes) |
 | 6 | **The Hatchery Garden** (idea) | glowing gardens, egg-pod nurseries, little skyray hatchlings | jade / lime bell | glow-plant beds (instanced), egg pods with soft inner light, little flying creatures |
 | 7 | **The Lantern Library** (idea) | shelves spiralling up a tall hollow tower, reading pods, scroll lifts | warm amber bell | tall-tower interior with several floors, shelf walls (instanced books/scrolls), lift baskets |
 | 8 | **The Steam Baths** (idea) | warm pools in shell basins, steam, changing pods | cool aqua bell | water material (reuse `water` from the kit), soft particle steam, tiled pool shells |
 
-Order: Assembly (done), Temple (done), Playground (done), **Bazaar next (jelly 5, round 9)**, then Hatchery (round 10, closing the ring). Library and Baths later.
+Order: Assembly (done), Temple (done), Playground (done), Bazaar (done), **Hatchery next (jelly 6, round 10, closing the ring)**. Library and Baths later.
 
 ## Walkable tunnels between jellies (done, round 6; long see-through tunnels in round 7: `src/tunnel.js`)
 
@@ -74,7 +74,7 @@ The rule that worked for round 4 scales up: **only what you're near is detailed.
 So with 6 jellies: about 170 + 5 × 8 + 2 tunnels × 6 ≈ 222 calls, and about 1.1 M + 0.3 M + 0.08 M ≈ 1.5 M
 triangles, the very top of the budget, so stand-ins should aim lower than 60 k where possible.
 
-## Before adding jelly 5 (from round 8)
+## Closing the ring (updated in round 9)
 
 The jellies make a ring: 1 - 2 - 3 - 5 - 6 - 4 - 1, every bell with exactly two doors.
 
@@ -83,23 +83,24 @@ The jellies make a ring: 1 - 2 - 3 - 5 - 6 - 4 - 1, every bell with exactly two 
 | 1 | jelly 1 <-> jelly 2 | done (round 6) |
 | 2 | jelly 2 <-> jelly 3 | done (round 7) |
 | 3 | jelly 1 <-> jelly 4 | done (round 8; jelly 1 is now full) |
-| 4 | jelly 3 <-> jelly 5 | round 9 (jelly 3's last door) |
+| 4 | jelly 3 <-> jelly 5 | done (round 9; jelly 3 is now full) |
 | 5 | jelly 4 <-> jelly 6 | round 10 (jelly 4's reserved door at -0.26, `J4_T5`) |
 | 6 | jelly 5 <-> jelly 6 | round 10 |
 
-- **Jelly 5, the Drift Bazaar**: about (-275, 755), off jelly 3. Pick its tunnel door in jelly 3 in a clear gap
-  (not the causeway angle, not across the processional way or the basin), and reserve its second door,
-  pointing at jelly 6's spot (about (-530, 420)).
-- **Budget room** (Medium): the busiest views are now the hero-house front and the Offering Shrine at about
-  200 calls / 1.45 M triangles, and the Puppet Pod seen from its back corner. A new stand-in is ~11 k triangles /
+- **Jelly 6, the Hatchery Garden**: about (-530, 8, 420), about 424 m from the Playground and 421 m from the
+  Bazaar. Its two doors face the Playground's reserved door (-0.26, `J4_T5`) and the Bazaar's reserved door
+  (-2.49, `J5_T6`). After that every bell has exactly two doors and the ring is closed.
+- **Budget room** (Medium): the busiest views are the Tea & Food Hall seen from its door (about 220 calls / 1.3 M),
+  the hero-house front and the Great Play Frame (about 1.45 M). From another jellyfish, jelly 1's platform now keeps only
+  its deck, and the backdrop jellies drop their stalk rings and rim beads (round 9). A new stand-in is ~11 k triangles /
   5 calls and a tunnel ~40 k / 5 calls. If a view creeps over 1.5 M, trim far plates or hide stand-ins behind
   the camera.
 - **New jellies need**: an entry in `JELLIES` (theme, seed, position, buildings, spawn; use `shape` for a new
   silhouette, added to `TYPES` in `districtBuilding.js`), a `TUNNELS` entry, recipes (generators that `yield`
   are fine), a theme in `roomDressing.js`, views in `main.js`, spots in `tools/perf.mjs`,
   `tools/shadowcheck.mjs` and `tools/navcheck.mjs`, and a run of `tools/networkcheck.mjs`.
-- Big outdoor centrepieces (like the play frame) go in their own module built with the town (`cfg.play` in
-  `jelly.js` is the pattern): merged per shared material, all motion in one vertex-shader material, nothing
+- Big outdoor centrepieces (like the play frame) go in their own module built with the town (the `CENTREPIECES` registry in
+  `jelly.js`: `play` for the Playground, `market` for the Bazaar): merged per shared material, all motion in one vertex-shader material, nothing
   moving casts shadows, nav surfaces returned for `registerNav`.
 
 ## Smaller next steps for the Chitin Quarter

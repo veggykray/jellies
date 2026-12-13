@@ -110,6 +110,39 @@ export const TYPES = {
     door: { w: 0.88, spring: 1.55, top: 2.5 },
     windows: [{ y: 1.65, n: 6, r: 0.38, from: 0.8, to: TAU - 0.8 }],
   },
+  /* ---- round 9: the Drift Bazaar's shapes */
+  // the Tea & Food Hall: a broad hall with a second, wide-flared skirt of plates like a market awning all round
+  canopy: {
+    profile: [[0, 7.3], [0.5, 7.15], [1.8, 6.6], [3.0, 5.85], [3.95, 5.0], [4.5, 4.35], [5.1, 3.75], [5.6, 3.05], [5.85, 1.6], [5.8, 0]], eave: 3.0,
+    rows: [{ n: 6, s0: 0, s1: 0.28, lift: 0.12 }, { n: 10, s0: 0.2, s1: 0.48, lift: 0.14, spine: 0.18, spineEvery: 2 }, { n: 13, s0: 0.4, s1: 0.72, lift: 0.17 }, { n: 16, s0: 0.64, s1: 1.08, lift: 0.3, spine: 0.2, spineEvery: 3, rib: 1.25 }],
+    skirt: { y0: 3.15, y1: 2.45, n: 19, lift: 0.85, open: 0.5 },
+    door: { w: 0.95, spring: 1.6, top: 2.6 },
+    windows: [{ y: 1.65, n: 7, r: 0.4, from: 0.85, to: TAU - 0.85 }],
+  },
+  // the Traders' Guild House: a tall tower that swells into a wide plated belvedere and ends in a needle spire
+  guild: {
+    profile: [[0, 17.6], [0.18, 16.6], [0.5, 15.3], [1.5, 13.9], [2.8, 12.7], [3.25, 11.5], [3.0, 10.4], [2.55, 9.5], [2.5, 7.2], [2.8, 4.2], [3.2, 1.3], [3.3, 0]], eave: 9.6,
+    rows: [{ n: 4, s0: 0, s1: 0.26, lift: 0.1 }, { n: 7, s0: 0.18, s1: 0.5, lift: 0.12, spine: 0.2, spineEvery: 2 }, { n: 10, s0: 0.42, s1: 0.78, lift: 0.15 }, { n: 12, s0: 0.7, s1: 1.1, lift: 0.32, spine: 0.24, spineEvery: 2, rib: 1.3 }],
+    door: { w: 0.7, spring: 1.45, top: 2.3 },
+    upper: 4.4,
+    windows: [{ y: 1.6, n: 2, r: 0.3, from: 3.6, to: 5.4 }, { up: 1.45, n: 5, r: 0.34, from: 0.45, to: TAU - 0.45 }],
+  },
+  // the Lantern-Maker's: a dome shaped like one of its own lanterns, a pinched neck and a long finial
+  lantern: {
+    profile: [[0, 11.2], [0.12, 10.6], [0.3, 9.9], [0.7, 9.35], [1.5, 8.85], [2.7, 7.9], [3.65, 6.5], [4.15, 4.9], [4.2, 3.2], [3.95, 1.7], [3.8, 0.6], [3.9, 0]], eave: 3.5,
+    rows: [{ n: 5, s0: 0, s1: 0.3, lift: 0.1 }, { n: 8, s0: 0.22, s1: 0.5, lift: 0.13, spine: 0.2, spineEvery: 2 }, { n: 11, s0: 0.42, s1: 0.74, lift: 0.16 }, { n: 13, s0: 0.66, s1: 1.08, lift: 0.3, spine: 0.22, spineEvery: 3, rib: 1.25 }],
+    door: { w: 0.72, spring: 1.45, top: 2.3 },
+    windows: [{ y: 1.62, n: 5, r: 0.36, from: 0.8, to: TAU - 0.8 }],
+  },
+  // the Porters' Rest: a squat tower of stacked shell rings, like a pile of travelling packs
+  stack: {
+    profile: [[0, 12.6], [0.4, 12.3], [1.6, 11.6], [2.7, 10.65], [3.05, 9.7], [2.75, 9.0], [2.95, 8.3], [3.3, 7.3], [3.05, 6.35], [3.1, 5.5], [3.45, 4.1], [3.5, 2.0], [3.55, 0]], eave: 8.4,
+    rows: [{ n: 5, s0: 0, s1: 0.32, lift: 0.1 }, { n: 8, s0: 0.24, s1: 0.6, lift: 0.13, spine: 0.18, spineEvery: 2 }, { n: 10, s0: 0.52, s1: 1.1, lift: 0.3, spine: 0.2, spineEvery: 2, rib: 1.25 }],
+    skirt: { y0: 7.85, y1: 7.0, n: 13, lift: 0.45, open: 0 },
+    door: { w: 0.68, spring: 1.4, top: 2.2 },
+    upper: 4.4,
+    windows: [{ y: 1.6, n: 2, r: 0.3, from: 3.6, to: 5.4 }, { up: 1.45, n: 4, r: 0.34, from: 0.5, to: TAU - 0.5 }],
+  },
 };
 
 /** the temple ramp: height fraction (0..1 of H1) at spiral fraction f (0..1), flat at the landings */
@@ -366,7 +399,10 @@ export function buildDistrictBuilding(spec) {
     const yRel = g - base + 0.45; // hip height (tower walls lean in, so head height would pinch the top of the stairs)
     if (yRel < -0.6 || yRel > H - 0.3) return false;
     const L = local(x, z), Rw = car.radiusAt(L.th, clamp(yRel, 0.05, H - 0.4)), m = 0.24;
-    if (L.d > Rw + m || L.d < Rw - WALL - m) return false;
+    // round 9: up on a tower's stair or upper floor the wall margin is smaller (a pinched waist, like the
+    // Porters' Rest's, otherwise squeezed the stair to a half-metre gap); the stair itself already keeps you off the wall
+    const mi = tower && g > base + 0.3 ? 0.1 : m;
+    if (L.d > Rw + m || L.d < Rw - WALL - mi) return false;
     if (g < base + 0.4 && doorState.open > 0.7 && Math.abs(wrap(L.th - door.th)) * Rw < door.w - m * 0.8) return false;
     return true;
   };

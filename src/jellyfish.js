@@ -269,7 +269,7 @@ export function makeJellyfish(o) {
   const stalk = new THREE.Mesh(lathe(STALK, s, 48), stalkMat); stalk.renderOrder = 3; stalk.name = 'stalk';
   const coreMat = new THREE.MeshBasicMaterial({ color: o.tentColor.clone().multiplyScalar(1.6) });
   const coreG = new THREE.CylinderGeometry(0.35 * s, 0.9 * s, 110 * s, 12); coreG.translate(0, -95 * s, 0);
-  const core = new THREE.Mesh(coreG, coreMat);
+  const core = new THREE.Mesh(coreG, coreMat); core.name = 'stalkCore';
   group.add(stalk, core);
   const ringMat = new THREE.MeshBasicMaterial({ color: o.tentColor.clone().multiplyScalar(2.0), transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false });
   const ringGeos = [];
@@ -352,6 +352,9 @@ export function buildBackdropJellies({ distant = 4 } = {}) {
       bodyColor: new THREE.Color(...d.body), bodyEmissive: new THREE.Color(...d.em).multiplyScalar(0.8), tentColor: new THREE.Color(...d.tent),
     });
     j.group.position.set(...d.pos); j.group.rotation.y = d.yaw;
+    // round 9: 600 m+ away the stalk's glow rings, its core and the rim beads are a pixel or two: not drawn (15 draw calls)
+    for (const n of ['stalkRings', 'stalkCore']) { const o = j.group.getObjectByName(n); if (o) o.visible = false; }
+    j.group.traverse((o) => { if (o.isInstancedMesh && o.parent === j.group) o.visible = false; });
     j.base = new THREE.Vector3(...d.pos); j.phase = i * 1.7;
     return j;
   });

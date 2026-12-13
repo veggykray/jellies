@@ -19,6 +19,14 @@ import { InteriorManager } from './interiors.js';
 import { circleBlockers } from './nav.js';
 import { applyShadowPolicy } from './optimize.js';
 import { buildPlaygroundSteps, playgroundStandIn } from './playground.js';
+import { buildBazaarSteps, bazaarStandIn } from './bazaar.js';
+
+// round 9: a jelly's big outdoor centrepiece (built with its town): the Playground's play park, the Bazaar's market
+const CENTREPIECES = {
+  play: { steps: buildPlaygroundSteps, standIn: playgroundStandIn },
+  market: { steps: buildBazaarSteps, standIn: bazaarStandIn },
+};
+const pieceOf = (cfg) => { for (const k of Object.keys(CENTREPIECES)) if (cfg[k]) return { ...CENTREPIECES[k], opts: cfg[k] }; return null; };
 
 /**
  * @param cfg  an entry from src/jellies.js
@@ -53,7 +61,8 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
 
   status('Raising the neighbourhood…'); await frame();
   const buildings = buildDistrictBuildings(cfg.buildings);
-  const standIn = buildDistrictStandIn(buildings, cfg.play ? playgroundStandIn(cfg.play) : null);
+  const piece = pieceOf(cfg);
+  const standIn = buildDistrictStandIn(buildings, piece ? piece.standIn(piece.opts) : null);
   group.add(standIn);
 
   /* ---------------- interiors: one at a time, built on approach */
@@ -92,7 +101,8 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
   surfaces.push((x, z) => { for (const f of extra.surfaces) { const h = f(x, z); if (h !== null) return h; } return null; });
   blockers.push((x, z, g) => extra.blockers.some((f) => f(x, z, g)));
   const toWorld = (f) => (x, z) => { const h = f(x - pos.x, z - pos.z); return h === null ? null : h + pos.y; };
-  const blockWorld = (f) => (x, z, g) => f(x - pos.x, z - pos.z, g - pos.y);
+  // round 9: a jellyfish's obstacles all sit inside its bell, so skip them outright when you're >60 m away
+  const blockWorld = (f) => (x, z, g) => { const lx = x - pos.x, lz = z - pos.z; return lx * lx + lz * lz < 3600 && f(lx, lz, g - pos.y); };
   const registerNav = (w) => {
     world = w;
     for (const f of surfaces) w.addSurface(toWorld(f));
@@ -114,8 +124,8 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
     streetSmall.push(...[streets.group.getObjectByName('streetProps'), streets.group.getObjectByName('glowSprites')].filter(Boolean));
     if (world) { for (const f of streets.surfaces) world.addSurface(toWorld(f)); world.addBlocker(blockWorld(streets.blocked)); }
     await fr();
-    if (cfg.play) { // round 8: the Playground's play park (frame, slides, swings, carousel, bouncy pads)
-      const it = buildPlaygroundSteps({ ...cfg.play, seed: cfg.seed * 101 });
+    if (piece) { // round 8: the Playground's play park; round 9: the Bazaar's market
+      const it = piece.steps({ ...piece.opts, seed: cfg.seed * 101 });
       let r; while (!(r = it.next()).done) await fr();
       play = r.value; group.add(play.group); applyShadowPolicy(play.group);
       if (world) { for (const f of play.surfaces) world.addSurface(toWorld(f)); world.addBlocker(blockWorld(play.blocked)); }
@@ -126,8 +136,13 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
 
   const camLocal = new THREE.Vector3(), hintLocal = new THREE.Vector3(); let hintSet = false;
   let wasInside = null, wasHero = null, wasFar = null, active = !lazy;
+  // round 9: from another jellyfish, the hero platform keeps only its deck and underside (the railings, lamps,
+  // coral, plants, glowing beads and tendrils are sub-pixel at 400 m and cost ~16 draw calls and ~230 k triangles)
+  const platformDetail = [];
+  if (platform) platform.group.traverse((o) => { if (o.isMesh && !o.castShadow && o.name !== 'platform:paving' && o.name !== 'platform:chitinBody') platformDetail.push(o); });
   const showTown = (on) => {
     standIn.visible = !on;
+    for (const o of platformDetail) o.visible = on;
     if (district) district.group.visible = on;
     if (streets) streets.group.visible = on;
     if (play) play.group.visible = on;
@@ -137,7 +152,7 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
   const api = {
     cfg, group, jelly, platform, house, heroInterior, buildings, standIn, interiors, registerNav, warmQueue,
     get district() { return district; }, get streets() { return streets; }, get play() { return play; },
-    get active() { return active; }, get townReady() { return !!streets && (!cfg.play || !!play); },
+    get active() { return active; }, get townReady() { return !!streets && (!piece || !!play); },
     setTentacleFraction: (f) => jelly.setTentacleFraction(f),
     /** round 8: every material of the full town and of the rooms built so far, made visible for one compile
      *  pass (hidden things are skipped by renderer.compile), so their shaders are ready before you arrive */

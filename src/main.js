@@ -7,6 +7,8 @@ import { buildBackdropJellies } from './jellyfish.js';
 import { buildJelly } from './jelly.js';
 import { JELLIES, TUNNELS } from './jellies.js';
 import { frameLift, playMaterials } from './playground.js';
+import { bazaarMaterials } from './bazaar.js';
+import { kitMaterials } from './buildings/interiorKit.js';
 import { poolMaterial } from './streets.js';
 import { materials as libMaterials } from './materials/library.js';
 import { buildTunnel } from './tunnel.js';
@@ -202,6 +204,20 @@ async function start() {
         ...(bp ? { ballpitHall: { label: 'Ball-Pit Hall', pos: bp.toWorld(0.2, bp.R0 - 1.6, bp.base + 1.65).add(c).toArray(), target: bp.toWorld(Math.PI, 1.0, bp.base + 0.4).add(c).toArray() } } : {}),
       });
     }
+    // round 9: the Drift Bazaar (jelly 5)
+    const J5 = jellies.find((j) => j.cfg.market);
+    if (J5) {
+      const c = J5.group.position, a0 = J5.cfg.market.entry, Y0 = -9.76;
+      const at = (th, r, y) => c.clone().add(new THREE.Vector3(Math.sin(th) * r, y, Math.cos(th) * r));
+      const th = J5.buildings.find((b) => b.spec.fn === 'teahall');
+      const lane = a0 - 0.75; // in the lane between the two stall rings, looking along it
+      Object.assign(VIEWS, {
+        bazaarSquare: { label: 'Bazaar square', pos: at(a0 + 0.12, 9.2, Y0 + 2.1).toArray(), target: at(a0 + Math.PI, 3, Y0 + 2.4).toArray() },
+        marketLane: { label: 'Market lane', pos: at(lane, 15.0, Y0 + 1.75).toArray(), target: at(lane - 0.45, 15.2, Y0 + 1.6).toArray() },
+        bazaar: { label: 'Bazaar (outside)', pos: at(a0 + 0.55, 85, 26).toArray(), target: at(0, 0, -3).toArray() },
+        ...(th ? { teahallIn: { label: 'Tea & Food Hall', pos: th.toWorld(0.12, th.R0 - 1.7, th.base + 1.7).add(c).toArray(), target: th.toWorld(Math.PI, 1.2, th.base + 0.9).add(c).toArray() } } : {}),
+      });
+    }
   }
 
   const post = new Post(renderer, scene, camera);
@@ -356,7 +372,7 @@ async function start() {
   // and plain, shadow-receiving or not), compiled once at load behind the loading screen. Each of these used to cost
   // a 0.2-0.4 s frame the first time it appeared, at a tunnel's midpoint, even with the background compile
   const warmProxies = () => {
-    const L = libMaterials(), P = playMaterials(), mats = new Set([...Object.values(L), poolMaterial(), P.shell, P.net, P.slide].filter((m) => m && m.isMaterial));
+    const L = libMaterials(), P = playMaterials(), mats = new Set([...Object.values(L), poolMaterial(), P.shell, P.net, P.slide, bazaarMaterials().lantern, kitMaterials().fire].filter((m) => m && m.isMaterial));
     const geo = new THREE.BoxGeometry(0.01, 0.01, 0.01); geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(1), 3));
     const root = new THREE.Group(); root.position.copy(camera.position);
     for (const m of mats) for (const rs of [true, false]) {
@@ -391,7 +407,7 @@ async function start() {
     // which jellyfish are you in? (swap towns when it changes; inside a tunnel, at the midpoint)
     const want = pickJelly(camera.position);
     if (want && want !== active) setActiveJelly(want);
-    for (const tn of tunnels) tn.update(t, dt, camera.position);
+    for (const tn of tunnels) { tn.setFar(active !== tn.from && active !== tn.to); tn.update(t, dt, camera.position); }
     // round 8: walking a tunnel toward the active jellyfish? then its rooms by the arrival door are built ahead
     // (in slices) and every shader of its town is compiled before you step off the jetty
     let arrival = null;
@@ -423,6 +439,25 @@ async function start() {
     if (SYNC) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, syncPx);
   }
   const SYNC = Q.has('sync'), syncPx = new Uint8Array(4);
+  // round 9 (left from round 8): the rooms by the starting jellyfish's tunnel doors (the Stargazer and the
+  // Workshop by jelly 1's tunnel-3 jetty) used to be built and shown in the same frame when a walk started
+  // seconds after loading, before their warm-up had run (a 0.3-0.5 s frame). Now the two rooms nearest each
+  // of its jetties are built, compiled and uploaded behind the loading screen.
+  {
+    status('Furnishing the rooms by the tunnel doors…'); await frame();
+    const t0 = performance.now(), J = active, o = J.group.position;
+    for (const T of tunnels) for (const [JJ, D] of [[T.from, T.a], [T.to, T.b]]) {
+      if (JJ !== J) continue;
+      const foot = D.jettyStart.clone().sub(o);
+      const near = J.interiors.slots.filter((s) => !s.hero && !s.interior).sort((a, b) => a.center.distanceTo(foot) - b.center.distanceTo(foot)).slice(0, 2);
+      for (const s of near) J.interiors.ensure(s);
+    }
+    while (J.warmQueue.length) { const obj = J.warmQueue.shift(); const hidden = []; obj.traverse((q) => { if (!q.visible) { hidden.push(q); q.visible = true; } });
+      const prev = renderer.getRenderTarget(); renderer.setRenderTarget(post.enabled ? post.composer.inputBuffer : null);
+      let p; try { p = compileEach(obj); } finally { renderer.setRenderTarget(prev); for (const q of hidden) q.visible = false; }
+      await p; warmRender(obj); }
+    (window.__warmLog ||= []).push({ doorRooms: Math.round(performance.now() - t0) });
+  }
   renderer.setAnimationLoop(() => { const dt = clock.getDelta(); tick(Math.min(dt, 0.1)); statsFrame(dt); adaptive.update(dt); });
   document.getElementById('loading')?.classList.add('done');
 

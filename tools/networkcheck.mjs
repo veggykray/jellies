@@ -22,13 +22,15 @@ const lines = [];
 const say = (s) => { console.log(s); lines.push(s); };
 const n = G.jellies.length, adj = Array.from({ length: n }, () => []), doors = Array(n).fill(0);
 for (const t of G.tunnels) { adj[t.from].push(t.to); adj[t.to].push(t.from); doors[t.from]++; doors[t.to]++; }
-const seen = new Set([0]), q = [0];
-while (q.length) { const i = q.shift(); for (const k of adj[i]) if (!seen.has(k)) { seen.add(k); q.push(k); } }
+const seen = new Set([0]), q = [0], prev = { 0: -1 };
+while (q.length) { const i = q.shift(); for (const k of adj[i]) if (!seen.has(k)) { seen.add(k); prev[k] = i; q.push(k); } }
+const route = (k) => { const r = []; for (let i = k; i !== -1 && i !== undefined; i = prev[i]) r.unshift(i + 1); return r.join(' -> '); };
 say(`${n} jellies, ${G.tunnels.length} tunnels`);
 for (const t of G.tunnels) say(`  ${t.name}: jelly ${t.from + 1} <-> jelly ${t.to + 1}, ${t.length} m door to door`);
 let ok = true;
 for (let i = 0; i < n; i++) { const good = doors[i] <= 2; ok &&= good; say(`  jelly ${i + 1} ${G.jellies[i].name}: ${doors[i]} door(s) ${good ? 'OK' : 'TOO MANY'}${seen.has(i) ? '' : ', NOT CONNECTED'}`); }
 const connected = seen.size === n; ok &&= connected;
+for (let i = 1; i < n; i++) if (seen.has(i)) say(`  route jelly 1 to jelly ${i + 1}: ${route(i)}`);
 say(`graph connected: ${connected ? 'yes' : 'NO'}; no jelly over two doors: ${doors.every((d) => d <= 2) ? 'yes' : 'NO'}`);
 if (!graphOnly) {
   for (const [i, t] of G.tunnels.entries()) for (const back of [false, true]) {

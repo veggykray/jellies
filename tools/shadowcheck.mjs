@@ -42,6 +42,12 @@ const PLACES = {
     return { jelly: 3, x: cx + vx*l*0.6, z: cz + vz*l*0.6, yaw: Math.atan2(vx, vz) + 0.2, pitch: -0.3, y: b.base + 0.3, mx: -vx*0.2, mz: -vz*0.2 }; })()`,
   playFrame: `(() => { const J = __app.jellies[3]; if (!J || !J.play) return null; const c = J.group.position, a = J.cfg.play.entry + 0.25 * Math.PI * 2;
     return { jelly: 3, x: c.x + Math.sin(a)*3.3, z: c.z + Math.cos(a)*3.3, yaw: a + Math.PI / 2, pitch: -0.2, y: c.y + J.play.Y0 + 1.2, mx: Math.cos(a)*0.15, mz: -Math.sin(a)*0.15 }; })()`,
+  // round 9: the Drift Bazaar (under the Grand Awning, looking across the food court), the biggest room (the Tea & Food Hall), tunnel 4
+  bazaarPlaza: `(() => { const J = __app.jellies[4]; if (!J) return null; const c = J.group.position, a = J.cfg.market.entry, Y0 = J.play ? J.play.Y0 : -9.8;
+    return { jelly: 4, x: c.x + Math.sin(a)*8, z: c.z + Math.cos(a)*8, yaw: a, pitch: -0.15, y: c.y + Y0 + 0.3, mx: Math.cos(a)*0.2, mz: -Math.sin(a)*0.2 }; })()`,
+  teahall: `(() => { const b = __app.building('teahall'); if (!b) return null; const [cx,,cz] = b.center, [dx,,dz] = b.door; let vx = dx-cx, vz = dz-cz; const l = Math.hypot(vx,vz); vx/=l; vz/=l;
+    return { jelly: 4, x: cx + vx*l*0.6, z: cz + vz*l*0.6, yaw: Math.atan2(vx, vz) + 0.2, pitch: -0.3, y: b.base + 0.3, mx: -vx*0.2, mz: -vz*0.2 }; })()`,
+  tunnel4: `(() => { const t = __app.tunnels[3]; if (!t) return null; const p = t.at(0.6).p, q = t.at(0.66).p; return { jelly: -1, x: p.x, z: p.z, yaw: Math.atan2(-(q.x-p.x), -(q.z-p.z)), pitch: -0.25, y: p.y + 0.5, mx: (q.x-p.x)*0.05, mz: (q.z-p.z)*0.05 }; })()`,
   tunnel3: `(() => { const t = __app.tunnels[2]; if (!t) return null; const p = t.at(0.3).p, q = t.at(0.36).p; return { jelly: -1, x: p.x, z: p.z, yaw: Math.atan2(-(q.x-p.x), -(q.z-p.z)), pitch: -0.25, y: p.y + 0.5, mx: (q.x-p.x)*0.05, mz: (q.z-p.z)*0.05 }; })()`,
 };
 const STEPS = [[0, 0], [1, 0.04], [2, 0.08], [3, 0.12], [4, 0.16]];

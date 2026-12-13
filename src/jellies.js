@@ -154,7 +154,47 @@ export const JELLY_4 = {
   spawn: { th: J4_T3, d: 20.5 }, // key 4: on the plaza, facing the Great Play Frame
 };
 
-export const JELLIES = [JELLY_1, JELLY_2, JELLY_3, JELLY_4];
+/* ------------------------------------------------------------------ jelly 5: The Drift Bazaar (round 9) */
+// Tunnel 4 uses jelly 3's last free door, J3_T4, in the gap between the Tide-Watcher's Hut (-0.355) and the
+// Pilgrims' Rest (-1.746): clear of the causeway (T3 = 2.787), whose basin is a ring at r 9.6-17.2 that the
+// exit path only crosses as paving at r > 22.5. Jelly 5 hangs ~420 m on, at about (-275, 755), 14 m up (6 m below
+// the Temple), so the ring keeps bending the same way. Its door back faces jelly 3 (J5_T4). Its SECOND door is
+// reserved for tunnel 6 (to jelly 6, round 10) at J5_T6 = -2.49: no building within ~0.45 rad of it (it points
+// at jelly 6's planned spot, about (-530, 420)).
+const J3_T4 = -1.3;
+const J5_POS = [-275, 14, 755];
+const J5_T4 = 1.62;           // jelly 5's door for tunnel 4 (towards jelly 3)
+export const J5_T6 = -2.49;   // RESERVED: jelly 5's door for tunnel 6 (round 10)
+const BAZAAR_BUILDINGS = [
+  { id: 'teahall', name: 'The Tea & Food Hall', type: 'hall', shape: 'canopy', fn: 'teahall', th: -0.32, d: 31, s: 1.18, seed: 501 },
+  { id: 'guild', name: "The Traders' Guild House", type: 'tower', shape: 'guild', fn: 'guild', th: 2.42, d: 29.5, s: 1.25, seed: 502 },
+  { id: 'weighhouse', name: 'The Weigh-House', type: 'dome', fn: 'weighhouse', th: -1.02, d: 30, s: 1.12, seed: 503 },
+  { id: 'lanternmaker', name: "The Lantern-Maker's", type: 'dome', shape: 'lantern', fn: 'lanternmaker', th: 0.4, d: 29.5, s: 1.0, seed: 504 },
+  { id: 'clothhouse', name: 'The Dye & Cloth House', type: 'hall', fn: 'clothhouse', th: -1.72, d: 31, s: 1.0, seed: 505 },
+  { id: 'curios', name: 'The Curio Shop', type: 'dome', shape: 'onion', fn: 'curios', th: 1.02, d: 29.5, s: 0.92, seed: 506 },
+  { id: 'porters', name: "The Porters' Rest", type: 'tower', shape: 'stack', fn: 'porters', th: 3.12, d: 30, s: 1.0, seed: 507 },
+];
+
+export const JELLY_5 = {
+  id: 'bazaar',
+  name: 'The Drift Bazaar',
+  seed: 5,
+  position: J5_POS,
+  // saffron-gold bell, bronze ribs and body, amber-bronze tentacles
+  theme: {
+    bellColor: new THREE.Color(1.0, 0.78, 0.3), bellEmissive: new THREE.Color(0.26, 0.16, 0.04), veinTint: new THREE.Color(0.85, 0.5, 0.2), silver: 1, bellOpacity: 0.12,
+    bodyColor: new THREE.Color(0.4, 0.26, 0.1), bodyEmissive: new THREE.Color(0.5, 0.28, 0.08),
+    tentColor: new THREE.Color(1.0, 0.72, 0.36),
+  },
+  hero: false,
+  ring: null,
+  plaza: { r: 22.5, r0: 0.6, market: true },   // paved right to the middle (the food court), no planters (the market has its own clutter)
+  market: { entry: J5_T4, reserved: J5_T6, avenues: [-0.32, 2.42] }, // the Grand Awning, the food court and the market lanes (src/bazaar.js)
+  buildings: BAZAAR_BUILDINGS,
+  spawn: { th: J5_T4, d: 7.2 },                // key 5: under the Grand Awning, facing the food court
+};
+
+export const JELLIES = [JELLY_1, JELLY_2, JELLY_3, JELLY_4, JELLY_5];
 
 /* ------------------------------------------------------------------ tunnels */
 // from: [jelly index, angle of the doorway in that jelly]; the tunnel finds the doorways itself
@@ -166,4 +206,7 @@ export const TUNNELS = [
   // tunnel 3 (round 8): jelly 1's last door to the Playground; leaves jelly 1 ~20 degrees off the line, so it
   // swings round in a long lazy curve, sags gently and wears a warm coral-mint wash
   { id: 'j1-j4', name: 'Tunnel 3', from: [0, J1_T3], to: [3, J4_T3], seed: 131, opts: { bend: 0.05, sag: 16, swayX: 1.1, swayY: 0.9, emissive: new THREE.Color(0.1, 0.26, 0.18) } }, // mint veins
+  // tunnel 4 (round 9): the Temple's last door to the Drift Bazaar; drops 6 m, bends the other way, a long shallow
+  // sag and slower, wider sway, with a warm gold wash
+  { id: 'j3-j5', name: 'Tunnel 4', from: [2, J3_T4], to: [4, J5_T4], seed: 173, opts: { bend: -0.045, sag: 19, swayX: 1.25, swayY: 0.8, emissive: new THREE.Color(0.26, 0.17, 0.04) } },
 ];
