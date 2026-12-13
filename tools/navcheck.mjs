@@ -69,11 +69,27 @@ const res = await page.evaluate(() => {
     const hitAt = (th, r, rad = 1.0) => { const [cx, cz] = pc(th, r); return pts.some(([x, z, yy]) => Math.hypot(x - cx, z - cz) < rad && Math.abs(yy - Y0) < 0.4); };
     const near = (th, r) => { const [cx, cz] = pc(th, r); let best = 1e9, by = 0; for (const [x, z, yy] of pts) { const d = Math.hypot(x - cx, z - cz); if (d < best) { best = d; by = yy; } } return [Math.round(best * 100) / 100, Math.round((by - Y0) * 100) / 100]; };
     out['garden-near:' + J.cfg.id] = { mound: near(g.nursery.th + 1.5, 4.6), bed: near(g.nursery.th + 1.5, 9.3), d5: near(g.entry, 11), inCourt: pts.filter(([x, z]) => Math.hypot(x - o.x, z - o.z) < 24).length };
-    out['garden:' + J.cfg.id] = { moundWalk: hitAt(g.nursery.th + 1.5, 4.6), bedWalk: hitAt(g.nursery.th + 1.5, 9.3), outerWalk: hitAt(g.nursery.th + 1.5, 13.8, 0.6), door5Path: hitAt(g.entry, 11), door6Path: hitAt(g.second, 11), nurseryPath: hitAt(g.nursery.th, 7.1) };
+    out['garden:' + J.cfg.id] = { moundWalk: hitAt(g.nursery.th + 1.5, 4.6), bedWalk: hitAt(g.nursery.th + 1.5, 9.3), outerWalk: hitAt(g.nursery.th + 1.5, 13.8, 0.6), door5Path: hitAt(g.entry, 11), door6Path: hitAt(g.second, 11), nurseryPath: hitAt(g.nursery.th, 7.1), ...Object.fromEntries((g.more || []).map((a, i) => ['spokePath' + (i || ''), hitAt(a, 11)])) };
+  }
+  // round 12: every tunnel door (10 tunnels, 20 doors): the paved path to its jetty foot, the top of the jetty just inside
+  // the doorway, and the tube floor just outside it
+  for (const [ti, T] of app.tunnels.entries()) {
+    const r = {};
+    for (const [end, D, s] of [['a', T.a, 0], ['b', T.b, 1]]) {
+      const o = D.pos, J = D.jelly, by = J.group.position.y - J.restY; // (the jellies bob; pts were walked at this moment)
+      const at = (rr, y, rad = 0.9, dy = 0.45) => { const cx = o.x + D.dir.x * rr, cz = o.z + D.dir.z * rr; return pts.some(([x, z, yy]) => Math.hypot(x - cx, z - cz) < rad && Math.abs(yy - y) < dy); };
+      r[end + ':path'] = pts.some(([x, z]) => Math.hypot(x - (o.x + D.dir.x * 33), z - (o.z + D.dir.z * 33)) < 1.0);
+      r[end + ':jettyTop'] = at(44.2, D.door.y + by, 0.9, 0.6);
+      const f = T.routeAt(s === 0 ? 0.1 : 0.9); r[end + ':tube'] = pts.some(([x, z, yy]) => Math.hypot(x - f.x, z - f.z) < 1.0 && Math.abs(yy - f.y) < 3);
+    }
+    out['doors:' + T.cfg.name] = r;
   }
   const hc = app.jellies[0].house.main.center;
   out.hero = { ground: pts.some(([x, z, y]) => Math.hypot(x - hc.x, z - hc.z) < 1.5) };
   return { visited: pts.length, out };
 });
 console.log(JSON.stringify(res, null, 1)); console.log(logs.join('\n'));
+// round 12: a one-line verdict (every true/false above must be true; the garden-near distances are information)
+const fails = []; for (const [k, v] of Object.entries(res.out)) if (!k.startsWith('garden-near')) for (const [kk, vv] of Object.entries(v)) if (vv === false) fails.push(k + ' ' + kk);
+console.log(`visited ${res.visited} spots; ${fails.length ? 'NOT REACHABLE: ' + fails.join(', ') : 'everything reachable (every door, floor, stair, jetty and tunnel)'}`);
 await browser.close();

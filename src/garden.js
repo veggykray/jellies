@@ -86,11 +86,12 @@ export function hatchlingGeometry(col) {
  * Build the Growing Court (jelly space, centred on the jellyfish).
  * @param o.entry     angle of the first tunnel door (a path runs out to it)
  * @param o.second    angle of the second tunnel door (a path runs out to it too)
+ * @param o.more      round 12: angles of any further tunnel doors (the spoke from the Assembly Bell)
  * @param o.nursery   { th, d, s } of the Nursery Dome (a path runs to it; a flock circles over it)
  * @param o.openings  angles of every building (the terrace wall is open opposite each)
  * @returns generator yielding between pieces; returns { group, surfaces: [], blocked(x, z, g), Y0, aves }
  */
-export function* buildGardenSteps({ entry = 0, second = Math.PI, nursery = { th: 0, d: 30, s: 1 }, openings = [], seed = 606 } = {}) {
+export function* buildGardenSteps({ entry = 0, second = Math.PI, more = [], nursery = { th: 0, d: 30, s: 1 }, openings = [], seed = 606 } = {}) {
   const M = materials(), P = playMaterials(), GMt = gardenMaterials(), R = rng(seed);
   const group = new THREE.Group(); group.name = 'garden';
   const L = { rib: [], ribDark: [], body: [], bodyFine: [], nacre: [], nacreLight: [], lacquerBronze: [], plate: [], podSkin: [], soil: [] };
@@ -115,7 +116,9 @@ export function* buildGardenSteps({ entry = 0, second = Math.PI, nursery = { th:
   const LOAM = C(0.13, 0.09, 0.06);
   const soil = (g, c = LOAM) => L.soil.push(tint(g, c.clone().multiplyScalar(0.9 + R() * 0.2)));
   // the paths through the bed rings: to both doors, to the Nursery and straight across from it
-  const aves = [entry, second, nursery.th, nursery.th + Math.PI];
+  // (round 12: plus the spoke door; the path straight across from the Nursery is dropped if a door path runs nearly there)
+  const doorsAll = [entry, second, ...more], across = nursery.th + Math.PI;
+  const aves = [...doorsAll, nursery.th, ...(doorsAll.some((a) => Math.abs(wrap(a - across)) < 0.3) ? [] : [across])];
   const onPath = (th, r, extra = 0) => aves.some((a) => Math.abs(wrap(th - a)) * r < G.pathHalf + extra);
   // free arcs of a ring at radius r between the paths: [[a0, a1], ...] (angles increasing)
   const freeArcs = (r, extra = 0) => {
@@ -236,7 +239,7 @@ export function* buildGardenSteps({ entry = 0, second = Math.PI, nursery = { th:
 
   /* ================================================================ the terrace: a low planter wall round the court */
   {
-    const [rA, rB] = G.terrace, gapsAt = [...openings, entry, second], half = 1.7;
+    const [rA, rB] = G.terrace, gapsAt = [...openings, ...doorsAll], half = 1.7;
     const cuts = gapsAt.map((a) => ((a % TAU) + TAU) % TAU).sort((a, b) => a - b), rm = (rA + rB) / 2;
     cuts.forEach((c, i) => {
       const nx = i + 1 < cuts.length ? cuts[i + 1] : cuts[0] + TAU, a0 = c + half / rm, a1 = nx - half / rm;

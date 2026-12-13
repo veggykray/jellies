@@ -81,9 +81,9 @@ The rule that worked for round 4 scales up: **only what you're near is detailed.
 So with 6 jellies: about 170 + 5 × 8 + 2 tunnels × 6 ≈ 222 calls, and about 1.1 M + 0.3 M + 0.08 M ≈ 1.5 M
 triangles, the very top of the budget, so stand-ins should aim lower than 60 k where possible.
 
-## The ring (closed in round 10)
+## The ring (closed in round 10, replaced by the hub in round 12)
 
-The jellies make a ring: 1 - 2 - 3 - 5 - 6 - 4 - 1, every bell with exactly two doors.
+The jellies made a ring: 1 - 2 - 3 - 5 - 6 - 4 - 1, every bell with exactly two doors.
 
 | Tunnel | Joins | Status |
 |---|---|---|
@@ -112,6 +112,29 @@ The jellies make a ring: 1 - 2 - 3 - 5 - 6 - 4 - 1, every bell with exactly two 
 - Big outdoor centrepieces (like the play frame) go in their own module built with the town (the `CENTREPIECES` registry in
   `jelly.js`: `play` for the Playground, `market` for the Bazaar): merged per shared material, all motion in one vertex-shader material, nothing
   moving casts shadows, nav surfaces returned for `registerNav`.
+
+## The hub (done, round 12)
+
+The Assembly Bell hangs in the middle; the other five sit on a ring of radius 335 m round it, 72 degrees apart, in
+the order 1 - 4 - 6 - 5 - 3. Ten tunnels: five spokes (2 to each of 1, 3, 4, 5, 6) and the outer ring (1-4, 4-6,
+6-5, 5-3, 3-1). Every pair of jellies is one or two tunnels apart.
+
+| Tunnel | Joins | Status |
+|---|---|---|
+| 1, 2 | spokes 1-2, 2-3 | moved in round 12 (were round 6 / round 7) |
+| 3, 4, 5, 6 | outer 1-4, 3-5, 4-6, 5-6 | shortened in round 12 (same doors as before, except tunnel 4's ends) |
+| 7 | outer 3-1 | new, round 12 |
+| 8, 9, 10 | spokes 2-4, 2-5, 2-6 | new, round 12 |
+
+- A bell can hold `MAX_HOLES` = 5 doorways (`src/jellyfish.js`). The hub uses all five; every outer jelly uses three,
+  so each outer jelly has room for two more (a sixth jelly beyond the ring, a bridge to a backdrop jelly).
+- Tunnels are 80% of their old cross-section (`TS` in `src/tunnel.js`); the walkable strip is 0.95 m either side.
+- Choosing door angles: `tools/doorcheck.mjs` reports how far every door's path and jetty pass from the buildings
+  (want at least 2.6 m), and the spacing between tunnels and bells.
+- **Budget room** (Medium): tunnels now have three versions (near / far / distant beyond 300 m) and are skipped
+  entirely when none of their 24 m segments is in view. See PERF-NOTES.md, round 12.
+- **Adding a jelly now:** put it on the ring or just outside it, give it a `TUNNELS` entry to the nearest bell with a
+  free hole, and run doorcheck, networkcheck and navcheck.
 
 ## Organic movement (done, round 11: `src/motion.js`)
 

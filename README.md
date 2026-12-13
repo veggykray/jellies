@@ -1,6 +1,6 @@
 # Chitin House · Jellyfish District
 
-A ring of six giant flying jellyfish above a sea of clouds at golden hour, each carrying a walkable town of chitin (beetle-shell) buildings, all joined by long see-through swaying tunnels you can walk through. It began as one detailed chitin house (jelly 1's hero house) and is the alien-world piece of the exhibit. Everything is built in code: no 3D model files and no image textures. The three reference images are in `reference/`.
+Six giant flying jellyfish above a sea of clouds at golden hour, each carrying a walkable town of chitin (beetle-shell) buildings: the Assembly Bell in the middle, five more round it, all joined by ten see-through swaying tunnels you can walk through. It began as one detailed chitin house (jelly 1's hero house) and is the alien-world piece of the exhibit. Everything is built in code: no 3D model files and no image textures. The three reference images are in `reference/`.
 
 ## Run it
 
@@ -22,7 +22,7 @@ There are three camera modes. Press **F** (or **Tab**) to go to the next one, or
 | **Orbit** (default) | drag to orbit · scroll to zoom (right out to all six jellies) · right-drag or middle-drag to pan · **arrow keys** (or W A S D) slide the view across the world · Space / E up, Q / Ctrl down · Shift moves faster |
 | **Fly** | W A S D to fly where you're looking · Space / E up · Q / Ctrl down · Shift for 5× speed · click to look with the mouse (Esc frees it) or drag to look. You glide to a stop rather than halting dead. You can fly anywhere outside, but the only way *into* a jellyfish is through a tunnel's iris doorway (or a jump key). There is a floor just above the clouds and a ceiling. |
 | **Walk** | W A S D to move · Shift to run · click to look with the mouse (Esc frees it) or drag to look · arrow keys turn. On a tunnel floor you ride the sway with it. |
-| **Views** panel | All six jellies (the opening view), Front, Roof, Doorway, Interior, Bridge, Jellyfish, Town, Streets, Ramp, Above, Wide, Below, Both jellies, Four jellies, Tunnel, In the tunnel, Tunnel 2, In tunnel 2, Tunnel 3, In tunnel 3, Tunnel 4, In tunnel 4, Tunnel 5, In tunnel 5, Tunnel 6, In tunnel 6, Plaza, Assembly hall, Assembly Bell, Temple plaza, Spiral Temple (inside), Temple altar, Temple (outside), Playground plaza, Great Play Frame (climbing), Playground (outside), Ball-Pit Hall, Bazaar square, Market lane, Bazaar (outside), Tea & Food Hall, Growing Court, Hatchery (outside), Nursery Dome, Greenhouse |
+| **Views** panel | All six jellies (the opening view), Front, Roof, Doorway, Interior, Bridge, Jellyfish, Town, Streets, Ramp, Above, Wide, Below, Both jellies, Four jellies, Tunnel, In the tunnel, Tunnel 2, In tunnel 2, Tunnel 3, In tunnel 3, Tunnel 4, In tunnel 4, Tunnel 5, In tunnel 5, Tunnel 6, In tunnel 6, Tunnel 7, In tunnel 7, Tunnel 8, In tunnel 8, Tunnel 9, In tunnel 9, Tunnel 10, In tunnel 10, Plaza, Assembly hall, Assembly Bell, Temple plaza, Spiral Temple (inside), Temple altar, Temple (outside), Playground plaza, Great Play Frame (climbing), Playground (outside), Ball-Pit Hall, Bazaar square, Market lane, Bazaar (outside), Tea & Food Hall, Growing Court, Hatchery (outside), Nursery Dome, Greenhouse |
 | **Jellyfish** panel, or keys **1**–**6** | jump to the Chitin Quarter (1), the Assembly Bell (2), the Temple of the Tide (3), the Playground Bell (4), the Drift Bazaar (5) or the Hatchery Garden (6). Key 3 drops you at the head of the causeway, facing the temple; key 4 on the Playground plaza, facing the Great Play Frame; key 5 under the Grand Awning, facing the food court; key 6 in the Growing Court, facing the Nursery Dome. |
 | **M**, or the **Reduce motion** button | calms the movement: the jellies stop bobbing and the bells breathe a quarter as much, more slowly (eases over about a second; remembered next time; starts on if your computer is set to reduce motion) |
 | **P** | the stats overlay |
@@ -30,6 +30,72 @@ There are three camera modes. Press **F** (or **Tab**) to go to the next one, or
 When walking, the front door swings open as you approach it. You can go up the steps, into the house, and through the arch into the sleeping pod. You can also cross the bridge to the round platform. Walls, furniture and the shell balustrades stop you, so you can't walk off the edge.
 
 **Down to the town:** there's a gap in the balustrade on the left of the platform (looking from the house's front). A ramp with coral railings spirals from there down to the jellyfish floor. Down there a ring street runs round under the platform, with winding paved paths, glowing kerbs and lamps leading to each of the twelve buildings. Walk up the steps and the door swings open; every building has a furnished interior, and the towers have a spiral stair up to an upper floor. (A walkability check, `node tools/navcheck.mjs`, confirms that every door and every tower's upper floor can be reached on foot from the platform.)
+
+## The hub (round 12)
+
+The Assembly Bell, the meeting place, has moved to **the middle of the world**. The other five jellies sit evenly
+round it on a ring, 72 degrees apart. Going round: Chitin Quarter, Playground Bell, Hatchery Garden, Drift Bazaar,
+Temple of the Tide, and back to the Chitin Quarter. The Chitin Quarter hasn't moved. Everything else came closer.
+
+```
+                      5 Drift Bazaar
+                    /       |        \
+                  /         |          \
+      6 Hatchery            |            3 Temple of the Tide
+         |      \_____      |      _____/    |
+         |            2 Assembly Bell        |
+         |       _____/           \_____     |
+      4 Playground                   1 Chitin Quarter
+               \___________________________/
+```
+(Seen from above, roughly. Every outer jelly has a spoke to the middle and a tunnel to each of its two ring neighbours.)
+
+**Ten tunnels** now, up from six. Every jelly can reach every other in one or two tunnels.
+
+| Tunnel | Joins | Kind | Door to door (jetty foot to jetty foot) | Colour |
+|---|---|---|---|---|
+| 1 | Chitin Quarter ↔ Assembly Bell | spoke | 268 m | pink to teal |
+| 2 | Assembly Bell ↔ Temple of the Tide | spoke (climbs 14 m) | 270 m | violet-teal |
+| 8 | Assembly Bell ↔ Playground Bell | spoke (new) | 267 m | coral wash |
+| 9 | Assembly Bell ↔ Drift Bazaar | spoke (new, climbs 8 m) | 267 m | teal-gold |
+| 10 | Assembly Bell ↔ Hatchery Garden | spoke (new, deep sag) | 269 m | teal-lime |
+| 3 | Chitin Quarter ↔ Playground Bell | outer ring | 328 m | coral-mint |
+| 5 | Playground Bell ↔ Hatchery Garden | outer ring | 329 m | mint to lime |
+| 6 | Drift Bazaar ↔ Hatchery Garden | outer ring | 331 m | sea-green to lime |
+| 4 | Temple of the Tide ↔ Drift Bazaar | outer ring | 328 m | warm gold |
+| 7 | Temple of the Tide ↔ Chitin Quarter | outer ring (new, drops 20 m) | 328 m | pearl-violet |
+
+**The tunnels are 20% smaller:**
+- **Shorter.** The jellies hang closer: 335 m from the middle of the hub to each outer jelly (it was about 420 m
+  between neighbours). The spokes are about 25% shorter than the old tunnels (268 m against 352–359 m door to door),
+  the outer ring about 8% shorter (328–331 m). Over the whole network, a walk is about 16% shorter.
+  - A regular five-sided ring can't make both kinds exactly 80%: its sides are 1.18 times its radius. So the radius
+    was picked to keep the spokes long-ish while the outer ring stays under 360 m.
+- **Narrower.** The tube's whole cross-section is 80% of what it was: the tube, its see-through floor, the iris doors
+  and petals, the door holes in the bells and the jetties. Inside, it's now 3.1 m from floor to roof (was 3.85 m).
+  You can walk 0.95 m either side of the middle (was 1.2 m): a 1.9 m path. That is still comfortable. The camera
+  stays about 0.85 m from the wall even at the edge, and the floor still sways and flexes under you, so 20% smaller
+  was kept as asked.
+
+**Doors.** Each bell can now have up to five round doorways cut in it (it was two).
+- The Assembly Bell has five, one facing each outer jelly, exactly 72 degrees apart. The great hall's door faces the
+  one from the Chitin Quarter.
+- Every outer jelly has three: a spoke door facing the middle and two doors to its ring neighbours. Four of the old
+  doors stayed exactly where they were; the rest point straight at their neighbour, or within about 10 degrees of it.
+- Keys **1–6** still drop you in each jelly. **Tunnel 7–10** and **In tunnel 7–10** are in the Views panel.
+
+**What moved inside the jellies** (so that no door, jetty or path clips a building):
+- **Assembly Bell:** the seven buildings round the plaza were re-spaced into the five gaps between the doors. The
+  Speaker's Spire stands behind the hall; the Greeting and Cloak Pods flank the door from the Chitin Quarter.
+- **Chitin Quarter:** the Brood House moved 7 degrees round. The Trading Hall moved from beside the spoke's path to
+  the far side of the town, between the Nursery Pod and the Lamp-Keeper's Tower. The new door to the Temple runs
+  out past the front of the hero house.
+- **Temple of the Tide:** the causeway and the Spiral Temple's door now face the spoke from the hub; the shrines stay put.
+- **Playground Bell:** the Acorn House moved 15 degrees round to make room for the spoke door.
+- **Drift Bazaar:** the Porters' Rest moved round, and the spoke gets its own avenue through the market stalls.
+- **Hatchery Garden:** the Growing Court gets a third path, out to the spoke door.
+
+The opening view, **All six jellies**, is reframed on the hub, so all six bells and all ten tunnels are in shot.
 
 ## Organic movement (round 11)
 
@@ -67,9 +133,9 @@ How it works: the bells and tentacles move in their shaders, and each whole jell
 rebuilt while it moves. The sun's shadow map rides along with the jelly you're in, so shadows stay put. All of this
 is in `src/motion.js`.
 
-## The whole world (round 10)
+## The whole world (round 10, before the hub)
 
-Six jellyfish hang in a ring about 420 m across each side, and six tunnels join them: 1 - 2 - 3 - 5 - 6 - 4 - 1.
+(Round 12 replaced this ring with the hub above.) Six jellyfish hung in a ring about 420 m across each side, and six tunnels join them: 1 - 2 - 3 - 5 - 6 - 4 - 1.
 Every jellyfish has exactly two tunnel doors, so you can walk from any jellyfish to any other, either way round.
 The page opens on **All six jellies**. Zoom out in Orbit and you can see the whole ring at once.
 
@@ -297,8 +363,8 @@ src/jellyfish.js           bell (net-veined pearly membrane, scalloped rim), bod
                            distant jellyfish with mini cities; glowing tendrils for platform edges
 src/platform.js            paved island, ribbed bridge, round platform + shelter, clutter, walking areas
 src/props.js               alien street props: sealed seed pods, tendril lamps, coral-rib balustrades, shell pots
-src/jellies.js             the list of jellyfish (the Chitin Quarter, the Assembly Bell, the Temple of the Tide, the
-                           Playground Bell), their buildings, and the tunnels
+src/jellies.js             the list of jellyfish (all six), their buildings, the hub layout (round 12: RING_R, the ring
+                           order, every door angle) and the ten tunnels
 src/motion.js              round 11: every jelly's breathing and bobbing rhythm, the Reduce-motion setting
 src/garden.js              the Hatchery's Growing Court: mother tree, grow-beds (instanced sprouts and bulbs), spore pods and
                            motes, frond trees, terrace, hatchling flocks and perches, and its stand-in
@@ -309,7 +375,8 @@ src/playground.js          the Playground's play park: the Great Play Frame (wal
 src/jelly.js               buildJelly(): one jellyfish + platform + hero house + town + streets + interiors + walking rules;
                            builds its full town only when it's the active jelly, otherwise shows a stand-in
 src/tunnel.js              buildTunnel(fromDoor, toDoor, opts): the long see-through swaying tube (sway in the vertex
-                           shader, the same formula on the CPU so you ride it), jetties, iris doors, walking rules
+                           shader, the same formula on the CPU so you ride it), jetties, iris doors, walking rules;
+                           near / far / distant versions, and skipped when no part of it is in view (round 12)
 src/district.js            the town: every building batched per material, near/far detail, opening doors
 src/streets.js             the ramp down from the platform, the ring street or plaza, the reflecting basin (causeway,
                            stepping stones), paths to every door, the processional way, lamps and kerbs
@@ -344,8 +411,12 @@ tools/round5.mjs           every interior from two angles (both floors of towers
 tools/shadowcheck.mjs      walks up to a doorway in steps, AO on and off, to catch stale or swimming shadows
 tools/navcheck.mjs         walkability check: can you reach every door and upper floor on foot, in every jelly
                            (through the tunnels), every turn of the temple ramp, and every level of the play frame?
-tools/networkcheck.mjs     are all the jellies joined up? (tunnel graph connected, at most two doors per bell, and a
-                           walk through every tunnel both ways)
+tools/networkcheck.mjs     are all the jellies joined up? (tunnel graph connected, every pair of jellies joined, five
+                           doors on the hub and three on every other bell, and a walk through every tunnel both ways)
+tools/doorcheck.mjs        round 12: how far every tunnel door's path and jetty pass from the buildings, how close
+                           tunnels and bells come to each other, and every tunnel's length
+tools/round12.mjs          round 12 screenshots: the hub (default, above, side), every door from inside and outside,
+                           every tunnel from outside and walking inside, and the six jump keys
 tools/doors.mjs            a contact sheet of every building's door, from outside
 tools/round8.mjs           round 8 screenshots: four jellies, tunnel 3, the Playground (frame, slides, swings, rooms)
 tools/round6.mjs           round 6 screenshots: both jellies, the tunnel, the plaza, the Assembly Hall and every jelly-2 room

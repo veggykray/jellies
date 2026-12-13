@@ -57,6 +57,16 @@ const PLACES = {
   tunnel6: `(() => { const t = __app.tunnels[5]; if (!t) return null; const p = t.at(0.6).p, q = t.at(0.66).p; return { jelly: -1, x: p.x, z: p.z, yaw: Math.atan2(-(q.x-p.x), -(q.z-p.z)), pitch: -0.25, y: p.y + 0.5, mx: (q.x-p.x)*0.05, mz: (q.z-p.z)*0.05 }; })()`,
   tunnel3: `(() => { const t = __app.tunnels[2]; if (!t) return null; const p = t.at(0.3).p, q = t.at(0.36).p; return { jelly: -1, x: p.x, z: p.z, yaw: Math.atan2(-(q.x-p.x), -(q.z-p.z)), pitch: -0.25, y: p.y + 0.5, mx: (q.x-p.x)*0.05, mz: (q.z-p.z)*0.05 }; })()`,
 };
+// round 12: the hub. The new doorways (standing on the jetty 4 m inside the doorway, looking out at the iris) and the
+// middle of each new tunnel
+const doorPlace = (ti, end) => `(() => { const t = __app.tunnels[${ti}]; if (!t) return null; const D = t.${end}, j = __app.jellies.indexOf(D.jelly), p = D.atR(41.6, -5.4);
+  return { jelly: j, x: p.x, z: p.z, yaw: Math.atan2(-D.dir.x, -D.dir.z) + 0.15, pitch: -0.2, y: D.door.y + 0.5, mx: D.dir.x * 0.2, mz: D.dir.z * 0.2 }; })()`;
+const midPlace = (ti, u) => `(() => { const t = __app.tunnels[${ti}]; if (!t) return null; const p = t.at(${u}).p, q = t.at(${u + 0.06}).p; return { jelly: -1, x: p.x, z: p.z, yaw: Math.atan2(-(q.x-p.x), -(q.z-p.z)), pitch: -0.25, y: p.y + 0.5, mx: (q.x-p.x)*0.05, mz: (q.z-p.z)*0.05 }; })()`;
+Object.assign(PLACES, {
+  hubDoor8: doorPlace(7, 'a'), hubDoor9: doorPlace(8, 'a'), hubDoor10: doorPlace(9, 'a'),
+  chitinDoor7: doorPlace(6, 'b'), templeDoor7: doorPlace(6, 'a'), playDoor8: doorPlace(7, 'b'), bazaarDoor9: doorPlace(8, 'b'), hatchDoor10: doorPlace(9, 'b'),
+  tunnel7: midPlace(6, 0.4), tunnel8: midPlace(7, 0.5), tunnel9: midPlace(8, 0.3), tunnel10: midPlace(9, 0.6),
+});
 const STEPS = [[0, 0], [1, 0.04], [2, 0.08], [3, 0.12], [4, 0.16]];
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });

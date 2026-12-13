@@ -136,7 +136,8 @@ async function start() {
     // in a tunnel: you belong to the nearer end (the swap happens at the midpoint)
     for (const t of tunnels) { const q = t.param(p); if (q.d < 4 && q.s > 0 && q.s < 1 && Math.abs(p.y - q.y) < 6) return q.s < 0.5 ? t.from : t.to; }
     // looking (or flying) from outside: whichever jellyfish you're clearly closer to, once you're within
-    // SWAP_NEAR of it (keeps the current one when in between). Tuned for jellies ~420 m apart (round 7).
+    // SWAP_NEAR of it (keeps the current one when in between). Tuned for jellies ~420 m apart (round 7); round 12's hub
+    // has them 335 m (hub to ring) and 394 m (round the ring) apart, still well over 2 x SWAP_NEAR - SWAP_MARGIN.
     const d = jellies.map((j) => j.group.position.distanceTo(p));
     const k = d.indexOf(Math.min(...d)), cur = jellies.indexOf(active);
     if (k !== cur && d[k] < SWAP_NEAR && d[k] < d[cur] - SWAP_MARGIN) return jellies[k];
@@ -192,11 +193,12 @@ async function start() {
     // round 8: every jelly from outside (the label counts them), from the open side of the ring
     if (jellies.length > 3) {
       delete VIEWS.three;
-      const ctr = jellies.reduce((a, j) => a.add(j.group.position), new THREE.Vector3()).multiplyScalar(1 / jellies.length);
-      const ext = Math.max(...jellies.map((j) => j.group.position.distanceTo(ctr)));
-      const away = new THREE.Vector3(0.35, 0, -1).normalize();
+      // round 12: framed on the hub (the Assembly Bell), from a little round from the Chitin Quarter's side, high enough
+      // that all six bells and all ten tunnels sit inside the picture
+      const hub = jellies[1].group.position, ext = Math.max(...jellies.map((j) => j.group.position.distanceTo(hub)));
+      const toJ1 = Math.atan2(jellies[0].group.position.x - hub.x, jellies[0].group.position.z - hub.z), az = toJ1 - 0.36;
       const word = ['', 'One', 'Both', 'Three', 'Four', 'Five', 'All six'][jellies.length] || 'All';
-      VIEWS.all = { label: `${word} jellies`, pos: up(ctr.clone().addScaledVector(away, ext * 1.25 + 170), ext * 0.5 + 90), target: up(ctr, -40) };
+      VIEWS.all = { label: `${word} jellies`, pos: up(hub.clone().add(new THREE.Vector3(Math.sin(az), 0, Math.cos(az)).multiplyScalar(ext * 2.09)), ext * 0.985), target: up(hub, -40) };
     }
     const J4 = jellies[3];
     if (J4 && J4.cfg.play) {
@@ -460,7 +462,13 @@ async function start() {
     // round 10: the haze thins as you pull back from the jelly you're in (walking views keep their depth;
     // the all-six view no longer washes the far jellies out)
     { const d = camera.position.distanceTo(active.group.position); scene.fog.density = 0.0006 - 0.00034 * Math.min(1, Math.max(0, (d - 120) / 600)); }
-    for (const tn of tunnels) { tn.setFar(active !== tn.from && active !== tn.to); tn.update(t, dt, camera.position); }
+    // round 12: ten tunnels. Near (you're in one of its jellies), far, or distant (far and over DISTANT m away: the
+    // cheapest version); and none drawn at all when no part of it is in view
+    camera.updateMatrixWorld(); _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pv);
+    for (const tn of tunnels) {
+      tn.setLod(active === tn.from || active === tn.to ? 0 : tn.distanceTo(camera.position) > DISTANT ? 2 : 1);
+      tn.cull(_fr); tn.update(t, dt, camera.position);
+    }
     // round 8: walking a tunnel toward the active jellyfish? then its rooms by the arrival door are built ahead
     // (in slices) and every shader of its town is compiled before you step off the jetty
     let arrival = null;
@@ -493,6 +501,7 @@ async function start() {
     if (SYNC) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, syncPx);
   }
   const SYNC = Q.has('sync'), syncPx = new Uint8Array(4);
+  const _pv = new THREE.Matrix4(), _fr = new THREE.Frustum(), DISTANT = 300;
   // round 9 (left from round 8): the rooms by the starting jellyfish's tunnel doors (the Stargazer and the
   // Workshop by jelly 1's tunnel-3 jetty) used to be built and shown in the same frame when a walk started
   // seconds after loading, before their warm-up had run (a 0.3-0.5 s frame). Now the two rooms nearest each

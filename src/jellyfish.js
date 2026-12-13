@@ -34,17 +34,19 @@ export const jellyTime = { value: 0 };
 // The walls draw in most from a little above the floor to two-thirds of the way up, less toward the crown, which
 // lifts a little; nothing moves at the floor (the rim, the town, the streets) and nothing moves round a doorway
 // (the weight fades to zero within ~3 hole radii, so a tunnel mouth never changes size or tears).
-const PULSE_DECL = 'uniform float uPulse; uniform float uPulseS; uniform vec4 uHoles[2];';
+// round 12: a bell holds up to MAX_HOLES doorways (the hub has five, every other jelly three)
+export const MAX_HOLES = 5;
+const PULSE_DECL = `uniform float uPulse; uniform float uPulseS; uniform vec4 uHoles[${MAX_HOLES}];`;
 const PULSE_GLSL = /* glsl */`
   if (uPulse > 0.0) {
     float yN = position.y / uPulseS;
     float pw = smoothstep(-6.0, 6.0, yN) * (1.0 - 0.45 * smoothstep(24.0, 49.0, yN));
-    for (int i = 0; i < 2; i++) if (uHoles[i].w > 0.0) pw *= smoothstep(uHoles[i].w * 1.4, uHoles[i].w * 3.4, distance(position, uHoles[i].xyz));
+    for (int i = 0; i < ${MAX_HOLES}; i++) if (uHoles[i].w > 0.0) pw *= smoothstep(uHoles[i].w * 1.4, uHoles[i].w * 3.4, distance(position, uHoles[i].xyz));
     transformed.xz *= 1.0 - uPulse * pw;
     transformed.y += uPulse * 0.55 * smoothstep(6.0, 49.0, yN) * position.y;
   }`;
 
-// holes: up to two round doorways cut through the membrane (tunnel entrances), as vec4(x, y, z, radius)
+// holes: up to MAX_HOLES round doorways cut through the membrane (tunnel entrances), as vec4(x, y, z, radius)
 // in the mesh's own space; radius 0 = no hole
 export function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, repeat = [18, 5], side = THREE.FrontSide, breath = 0.004, vein = 2.5, net = false, glow = 0, height = 49, holes = null, silver = 0, veinTint = null, pulse = null }) {
   const tex = (net ? bellNetTexture(512) : membraneTexture(512)).clone(); tex.repeat.set(...repeat); tex.needsUpdate = true;
@@ -63,9 +65,9 @@ export function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, 
       .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uBreath; varying float vH; varying float vAz; varying vec3 vLocal;\n' + PULSE_DECL)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz *= 1.0 + uBreath * sin(uTime * 0.7 - position.y * 0.06);\n' + PULSE_GLSL + '\nvH = position.y; vAz = atan(position.x, position.z); vLocal = position;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uFres; uniform float uVein; uniform float uGlow; uniform float uH; uniform float uTime; uniform float uSilver; uniform vec3 uVeinTint; varying float vH; varying float vAz; varying vec3 vLocal; uniform vec4 uHoles[2];')
+      .replace('#include <common>', '#include <common>\nuniform float uFres; uniform float uVein; uniform float uGlow; uniform float uH; uniform float uTime; uniform float uSilver; uniform vec3 uVeinTint; varying float vH; varying float vAz; varying vec3 vLocal; uniform vec4 uHoles[' + MAX_HOLES + '];')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        for (int i = 0; i < 2; i++) { float hd = distance(vLocal, uHoles[i].xyz); if (hd < uHoles[i].w) discard; }`)
+        for (int i = 0; i < ${MAX_HOLES}; i++) { float hd = distance(vLocal, uHoles[i].xyz); if (hd < uHoles[i].w) discard; }`)
       .replace('#include <opaque_fragment>', /* glsl */`
         float ndv = abs(dot(normalize(vNormal), normalize(vViewPosition)));
         float fr = pow(max(1.0 - ndv, 0.0), 2.2);
@@ -86,7 +88,7 @@ export function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, 
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'membrane';
-  m.userData.holes = { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] };
+  m.userData.holes = { value: Array.from({ length: MAX_HOLES }, () => new THREE.Vector4(0, 0, 0, 0)) };
   if (holes) holes.forEach((h, i) => m.userData.holes.value[i].copy(h));
   return m;
 }
@@ -332,8 +334,9 @@ export function makeJellyfish(o) {
     setTentacleFraction(f) { const n = Math.max(8, Math.round(tg.userData.count * f)); tg.setDrawRange(0, n * tg.userData.indicesPer); },
     /** round 11: pulse = bell contraction (fraction of the radius), pulseLag 0..1 (tentacles), bobVel m/s */
     setMotion(pulse, pulseLag, bobVel = 0) { MU.pulse.value = pulse; MU.pulseLag.value = pulseLag; MU.bobVel.value = bobVel; },
-    /** cut a round doorway through the bell (i = 0 or 1; position in the jellyfish's own space) */
-    setHole(i, pos, radius) { for (const b of [bellIn, bellOut]) b.material.userData.holes.value[i].set(pos.x, pos.y, pos.z, radius); },
+    /** cut a round doorway through the bell (i = 0 .. MAX_HOLES - 1; position in the jellyfish's own space) */
+    setHole(i, pos, radius) {
+      if (i >= MAX_HOLES) throw new Error(`a bell holds at most ${MAX_HOLES} doorways`); for (const b of [bellIn, bellOut]) b.material.userData.holes.value[i].set(pos.x, pos.y, pos.z, radius); },
   };
   return api;
 }

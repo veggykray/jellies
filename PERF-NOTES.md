@@ -642,3 +642,101 @@ Tunnels:
 - Key M or the button. The bob eases to 0, the pulse to 25 % of its size and 60 % of its speed.
 - Measured ease: halfway after 0.2–0.3 s, within 5 % after about 1 s, settled by 1.7 s.
 - Stored in localStorage; on by default with prefers-reduced-motion.
+
+## Round 12: the hub (Assembly Bell in the middle, 10 tunnels, tunnels 20 % smaller)
+
+No new lights, no new materials (each tunnel's skin was already its own material instance; the distant level only
+changes its opacity). No new shader programs at load (86, as round 11). All sway, flex and bob still in the vertex
+shaders.
+
+### Layout and tunnel lengths
+The Assembly Bell sits at the hub; the other five are on a ring of radius `RING_R` = 335 m, 72 degrees apart (order
+1 - 4 - 6 - 5 - 3). Jelly 1 stays at the origin. Closest two jellies: 335 m (hub to ring); round the ring 394 m.
+
+| Tunnel | Joins | Door to door (jetty foot to jetty foot) | Tube alone |
+|---|---|---|---|
+| 1 | 1 - 2 (spoke) | 268 m | 246 m |
+| 2 | 2 - 3 (spoke) | 270 m | 249 m |
+| 8 | 2 - 4 (spoke, new) | 267 m | 246 m |
+| 9 | 2 - 5 (spoke, new) | 267 m | 246 m |
+| 10 | 2 - 6 (spoke, new) | 269 m | 248 m |
+| 3 | 1 - 4 (outer) | 328 m | 307 m |
+| 4 | 3 - 5 (outer) | 328 m | 306 m |
+| 5 | 4 - 6 (outer) | 329 m | 308 m |
+| 6 | 5 - 6 (outer) | 331 m | 309 m |
+| 7 | 3 - 1 (outer, new) | 328 m | 307 m |
+
+Round 10/11: 352-359 m door to door. Spokes are 75 % of that, the outer ring 92 %, the network average 84 %. On a
+regular pentagon the side is 1.176 x the radius, so a radius that made the outer tunnels 80 % (~285 m) would have made
+the spokes ~190 m. 335 m keeps the spokes "long-ish" (a ~45 s walk) and the outer ring under 360 m.
+
+Spacing (tools/doorcheck.mjs, shots/round12/doorcheck.txt): two tunnels never come within 44 m of each other outside the
+bells (tunnels 1 and 7 leaving jelly 1); the closest any tunnel passes another jelly's centre is 279 m.
+
+### Tunnel size (TS = 0.8 in src/tunnel.js)
+| | round 7-11 | round 12 |
+|---|---|---|
+| tube radius / centre height | 2.3 / 1.55 m | 1.84 / 1.24 m |
+| floor to roof | 3.85 m | 3.08 m |
+| floor half-width | 1.65 m | 1.31 m |
+| walkable, either side of the middle | 1.20 m | 0.95 m |
+| jetty half-width / walkable | 1.35 / 1.05 m | 1.08 / 0.84 m |
+| door hole radius | 2.75 m | 2.2 m |
+
+Walk mode still fits: 1.9 m of walkable floor; at the edge of the walkable strip the eye (1.62 m up) is ~0.85 m from
+the wall, well outside the 0.1 m near plane. All 20 walks (below) finish, with the sway ride up to 1.56 m. The full
+20 % was kept.
+
+### Doors
+`MAX_HOLES` = 5 (src/jellyfish.js): the bell's hole discard, the pulse fade round holes and the canals' pulse all loop
+over 5. Hub: 5 doors exactly 72 degrees apart. Outer jellies: 3 each (closest pair 36 degrees apart, jelly 1). Every
+door's path passes at least 3.6 m from any building footprint (doorcheck). Buildings moved: jelly 1 Brood House
+(-0.85 -> -0.97) and Trading Hall (-0.555 -> 2.1, d 37); jelly 2 all seven ring buildings re-spaced into the five gaps;
+jelly 4 Acorn House (0.36 -> 0.1); jelly 5 Porters' Rest (3.12 -> -2.89). Jelly 3's causeway and temple now face the
+spoke. Jelly 6's Growing Court gained a third path.
+
+### Ten tunnels inside the budget
+A tunnel near you costs ~38 k triangles / 5 calls; far ~12 k / 4 calls. Ten of them pushed the front view to
+233 calls / 1.53 M on the first run. Two changes:
+1. **Culling by segments.** The tube meshes can't use Three's frustum culling (they sway beyond their bounds, and one
+   sphere round a 300 m tube is nearly always in view). Each tunnel now carries a string of spheres, one per 24 m of
+   its route, padded for the tube, iris frames, sway, bob and the 8 m tendrils. When none is in view, the tunnel is
+   hidden. Costs ~10 x 13 sphere tests a frame. Front view: 233 / 1.53 M -> 195 / 1.38 M.
+2. **A "distant" level** (far, and the camera more than 300 m from every part of the tunnel): the outer skin only (no
+   inner skin: 1 call less), every 4th ring row and every 3rd ring point (~600 triangles a side instead of ~1.3 k),
+   and the shell's draw range cut to the end hoops, the iris frames and every 4th hoop. The skin's opacity goes from
+   0.16 to 0.24 to make up for the missing inner layer.
+
+### Budget table (Medium, 1536 x 760 @ 2.5x, shots/round12/perf-r12-medium.txt; round 11 from shots/round11/perf-r11-medium.txt)
+| View | round 11 | round 12 |
+|---|---|---|
+| All six jellies (reframed on the hub: all 6 bells, all 10 tunnels) | 212 / 1221 k | 213 / 1066 k |
+| front (hero house) | 216 / 1468 k | 195 / 1377 k |
+| Offering Shrine (most triangles now) | 202 / 1243 k | 218 / 1472 k |
+| Hatchery (outside, most calls now) | 226 / 1167 k | 242 / 1208 k |
+| Keeper's House | 198 / 1253 k | 241 / 1385 k |
+| Greenhouse | 213 / 1304 k | 236 / 1371 k |
+| Porters' Rest | 225 / 1374 k | 216 / 1364 k |
+| Assembly hall / Plaza / Assembly Bell (now the hub, 5 tunnels in view) | 123 / 881 k, 131 / 937 k, 94 / 518 k | 152 / 1064 k, 144 / 1056 k, 121 / 641 k |
+| Tunnel 2 (outside) | 86 / 361 k | 151 / 755 k |
+| Tunnel 7 / in tunnel 7 (new) | - | 197 / 921 k, 150 / 728 k |
+| Tunnel 10 / in tunnel 10 (new) | - | 94 / 376 k, 73 / 285 k |
+| every one of the 72 views | under 250 / 1.5 M | under 250 / 1.5 M |
+
+Worst: Offering Shrine 1.47 M triangles; Hatchery (outside) 242 calls. Both are inside the budget but close: the
+closer spacing puts more stand-ins and tunnels into the views from the outer jellies. If a later round adds to an
+outer jelly, the first things to trim are the stand-ins' tentacles (30 % -> 20 %) or culling stand-ins behind the camera.
+
+### Walking, network and shadows
+- networkcheck (shots/round12/networkcheck.txt and -log.txt): 6 jellies, 10 tunnels, hub 5 doors / 5 holes, every
+  outer jelly 3 / 3, all 15 pairs of jellies joined (at most 2 tunnels apart), and all 20 walks (every tunnel both ways)
+  end in the right jelly. Worst frames 55-177 ms (the laptop's GPU power state again, see round 10).
+  Largest one-frame eye-height step: 0.04-0.10 m on 18 walks; 0.15-0.16 m on tunnel 1 back, tunnel 2 there and
+  tunnel 9 back, each in the same second as a 150-170 ms frame. Re-walked alone, tunnels 1 and 2 gave 0.087 and 0.081 m,
+  both on the hub's jetty ramp (running down a 4 m drop), the round 11 range. No jump at the doors.
+- navcheck (shots/round12/navcheck.txt): everything reachable in all six jellies, plus for every one of the 20 doors
+  the path to its jetty foot, the jetty top inside the doorway and the tube floor outside it; the garden's new spoke
+  path and the market's five lanes.
+- shadowcheck with everything breathing and bobbing (shots/round12/shadows/), 31 spots incl. the 8 new doorways and
+  tunnels 7-10: High worst 0.04; Medium 0.00-0.03 everywhere except one 0.16 frame at the temple floor, which re-ran at
+  0.00 (shots/round12/shadows/recheck/), and whose frames show no shadow change: a frame stall, not a ghost.
