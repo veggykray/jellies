@@ -136,6 +136,19 @@ the order 1 - 4 - 6 - 5 - 3. Ten tunnels: five spokes (2 to each of 1, 3, 4, 5, 
 - **Adding a jelly now:** put it on the ring or just outside it, give it a `TUNNELS` entry to the nearest bell with a
   free hole, and run doorcheck, networkcheck and navcheck.
 
+## Drifting clouds (done, round 13: `src/clouds.js`)
+
+- One prevailing wind carries three layers: the cloud sea (deck and puffs together, 5 m/s), mid-level mist wisps
+  among the jellies (9 m/s, one instanced draw call) and a high cirrus layer at 700 m (15 m/s, one draw call). The
+  parallax makes the city read as floating along.
+- The wind runs on its own clock in `src/motion.js`: Reduce motion eases it to 12 %, `?still` stops it.
+- The still cirrus baked into the sky now only shows low on the horizon.
+- Possible later:
+  - The jellies could slowly turn or lean into the wind (would need the walking world to follow).
+  - Now and then a thicker bank of mist rolling between two jellies, or through a tunnel.
+  - Cloud shadows on the cloud sea (cheap in the deck shader: darken where the high layer is thick).
+  - Skyrays or birds riding the wind with the wisps.
+
 ## Organic movement (done, round 11: `src/motion.js`)
 
 - Every bell breathes, with its own rhythm (6–9.5 s), in the bell and canal shaders. The walls draw in, the crown
@@ -148,7 +161,7 @@ the order 1 - 4 - 6 - 5 - 3. Ten tunnels: five spokes (2 to each of 1, 3, 4, 5, 
 - Not done, possible later:
   - A very slight tilt (well under half a degree). It would need the walking world to tilt too, so the jelly is kept
     level for now.
-  - A slow drift sideways.
+  - A slow drift sideways. (Round 13 gives the feeling of drifting with the clouds instead.)
   - Fish or skyrays reacting to the pulse.
 
 ## Smaller next steps for the Chitin Quarter

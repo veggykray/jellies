@@ -11,6 +11,8 @@
 // Reduce motion (key M, or the button): the bob eases to nothing, the pulse to a quarter of its size and 60 % of
 // its speed, over about a second. Remembered in localStorage; on by default if the system asks for less motion.
 // All phases are accumulated (not t * speed), so changing speed never makes anything jump.
+//
+// Round 13: the wind clock for the clouds (src/clouds.js). Reduce motion eases it to 12 % speed; ?still stops it.
 
 const TAU = Math.PI * 2;
 /** the six town jellies' rhythms (index = position in JELLIES). pulse: period s, size (fraction of the bell radius);
@@ -28,7 +30,7 @@ export const BACKDROP_PULSE = [[7.8, 0.04], [9.1, 0.04], [10.5, 0.035], [6.6, 0.
 
 const CONTRACT = 0.38;   // share of the cycle spent contracting
 const LAG = 0.09;        // the tentacles answer the pulse this share of a cycle late
-const REDUCED = { bob: 0, pulse: 0.25, speed: 0.6 };
+const REDUCED = { bob: 0, pulse: 0.25, speed: 0.6, cloud: 0.12 };
 const EASE = 3.2;        // 1/s: ~1 s to settle after a Reduce-motion switch
 
 /** 0 (relaxed) .. 1 (fully contracted) at cycle fraction f; smooth (zero slope) at 0, CONTRACT and 1 */
@@ -62,9 +64,10 @@ function initialReduce() {
  * Query flags (tools): ?still freezes everything at rest; ?reduce forces Reduce motion on.
  */
 export function createMotion({ still = false, reduce = null } = {}) {
-  const st = { reduce: reduce ?? initialReduce(), kBob: 1, kPulse: 1, kSpeed: 1, time: 0 };
-  const target = () => st.reduce ? REDUCED : { bob: 1, pulse: 1, speed: 1 };
-  { const t0 = target(); st.kBob = t0.bob; st.kPulse = t0.pulse; st.kSpeed = t0.speed; }
+  const st = { reduce: reduce ?? initialReduce(), kBob: 1, kPulse: 1, kSpeed: 1, kCloud: 1, time: 0 };
+  const target = () => st.reduce ? REDUCED : { bob: 1, pulse: 1, speed: 1, cloud: 1 };
+  const cloud = { time: 0, dt: 0 }; // the wind's clock (seconds of full-speed wind) and its last step
+  { const t0 = target(); st.kBob = t0.bob; st.kPulse = t0.pulse; st.kSpeed = t0.speed; st.kCloud = t0.cloud; }
   const jel = RHYTHMS.map((r) => ({ r, ph: 0, out: { bob: 0, bobVel: 0, pulse: 0, pulseLag: 0 } }));
   const back = BACKDROP_PULSE.map(([T, A], i) => ({ T, A, ph: i * 0.37, out: { pulse: 0, pulseLag: 0 } }));
   const listeners = [];
@@ -76,12 +79,15 @@ export function createMotion({ still = false, reduce = null } = {}) {
       for (const f of listeners) f(st.reduce);
     },
     onChange(f) { listeners.push(f); },
-    get factors() { return { bob: st.kBob, pulse: st.kPulse, speed: st.kSpeed }; },
+    get factors() { return { bob: st.kBob, pulse: st.kPulse, speed: st.kSpeed, cloud: st.kCloud }; },
+    /** round 13: the clouds' wind clock { time, dt } */
+    cloud,
     update(dt) {
       if (still) return;
       dt = Math.min(dt, 0.1);
       const tg = target(), e = 1 - Math.exp(-dt * EASE);
-      st.kBob += (tg.bob - st.kBob) * e; st.kPulse += (tg.pulse - st.kPulse) * e; st.kSpeed += (tg.speed - st.kSpeed) * e;
+      st.kBob += (tg.bob - st.kBob) * e; st.kPulse += (tg.pulse - st.kPulse) * e; st.kSpeed += (tg.speed - st.kSpeed) * e; st.kCloud += (tg.cloud - st.kCloud) * e;
+      cloud.dt = dt * st.kCloud; cloud.time += cloud.dt;
       st.time += dt; // the bob runs on its own clock (only its size changes with Reduce motion)
       for (const j of jel) {
         j.ph += dt * st.kSpeed / j.r.pulse[0];

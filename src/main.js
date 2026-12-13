@@ -71,6 +71,9 @@ async function start() {
     scene.add(j.group); jellies.push(j);
   }
   const J1 = jellies[0];
+  // round 13: the mid-level wisps keep out of every bell (town jellies, and the backdrop ones with room for their drift)
+  clouds.setKeep([...jellies.map((j) => [...j.group.position.toArray(), 52]),
+    ...backdrop.far.map((f) => [...f.base.toArray(), 50 * (f.scale ?? 1) + 25])]);
   status('Growing the tunnel…'); await frame();
   const tunnels = TUNNELS.map((t) => {
     const a = jellies[t.from[0]], b = jellies[t.to[0]];
@@ -492,7 +495,7 @@ async function start() {
     }
     // indoors: skip the far jellyfish's tentacles and towns
     if (inside !== wasInside) { wasInside = inside; backdrop.setIndoors(inside); }
-    sky.update(t, camera); clouds.update(t, camera); backdrop.update(t, motion);
+    sky.update(t, camera); clouds.update(motion.cloud, camera); backdrop.update(t, motion);
     chitinShared.time.value = t;
     renderer.info.reset();
     ev('render');

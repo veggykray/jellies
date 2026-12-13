@@ -740,3 +740,85 @@ outer jelly, the first things to trim are the stand-ins' tentacles (30 % -> 20 %
 - shadowcheck with everything breathing and bobbing (shots/round12/shadows/), 31 spots incl. the 8 new doorways and
   tunnels 7-10: High worst 0.04; Medium 0.00-0.03 everywhere except one 0.16 frame at the temple floor, which re-ran at
   0.00 (shots/round12/shadows/recheck/), and whose frames show no shadow change: a frame stall, not a ghost.
+
+## Round 13: drifting clouds (one wind, three layers)
+
+Two new draw calls (the mid wisps and the high cirrus), about 840 new triangles (420 wisp quads at most + one plane),
+no new lights, no shadows (all four cloud meshes have castShadow and receiveShadow off), one new texture (a 512²
+tileable streak field, baked once at load and shared by both new layers). All movement is in the shaders. Per frame,
+the CPU only adds each layer's wind step to a vec2 uniform and copies the camera position.
+
+### Layers, heights and speeds (src/clouds.js `LAYERS`, `WISP_Y`, `HIGH_Y`)
+Prevailing wind: (1, 0.33) normalised in x/z (the way the old puffs drifted). The old deck scrolled the other way. Now
+the deck and its puffs share one offset, so the sea moves as one body.
+
+| Layer | Height | Speed | Angle off the wind | Gust (slow speed change) | Wraps |
+|---|---|---|---|---|---|
+| Cloud sea (deck + puffs) | -235 m (puffs up to ~-180 m) | 5 m/s | 0 | ±10 % over 140 s | deck tile 3.64 km; puffs in a ±3.64 km square round the camera |
+| Mid wisps (new, 1 call) | -115 to +90 m (towns 0-20 m) | 9 m/s | +6° | ±15 % over 75 s | ±1.15 km square round the camera |
+| High cirrus (new, 1 call) | +700 m (Fly ceiling 320 m) | 15 m/s | -7° | ±12 % over 110 s | none needed (texture tiles) |
+
+Apparent speed across the view (the parallax): wisps, 150-500 m away, ~0.02-0.06 rad/s; cirrus, 1-3 km away,
+~0.005-0.015; the sea, 0.5-1.5 km away from the hub view, ~0.003-0.01. From a plaza looking down, a deck feature
+crosses the view in about 2 minutes.
+
+- **Wisps:** view-facing quads stretched along the wind as it appears on screen (shorter when you look along the wind),
+  45-140 m long, 14-30 % as tall. They fade out before they could reach any bell (the six town jellies and four
+  backdrop jellies, `setKeep`), but may pass under the towns among the tentacles. They also fade between 120 m and
+  35 m from the camera; nearer than that they are culled in the vertex shader (no fragments), as are the edge of the
+  wrap square and the ones Low / Medium leave out. Fragment: one texture read, discard below 0.4 % alpha.
+  renderOrder -3: after the solid scene (depth-tested, no depth write), before every see-through membrane (1-6).
+- **High cirrus:** a 12 km plane at +700 m that follows the camera; two reads of the streak texture, discarded below
+  elevation ~0.06 and above ~0.9, and wherever the streaks are thin. renderOrder -6.
+- **Sky:** the baked (still) cirrus in the sky cube now only shows low on the horizon (elevation under ~0.08-0.2),
+  where real far clouds barely seem to move. The gradient, the sun and the environment map are unchanged.
+- **Glow:** the wisps' sunlit colour peaks at luminance ~0.98, under the bloom threshold (1.05). The cirrus uses the
+  sky's own cirrus colours at alpha 0.5 at most. Nothing blooms.
+- **Quality:** wisps use the puffs' fraction (`uKeep`): Low 35 % (~150), Medium 60 % (~250), High 100 % (420).
+
+### Reduce motion and the wind clock (src/motion.js)
+`motion.cloud = { time, dt }`, accumulated each frame as dt x kCloud. kCloud eases with the same EASE (3.2/s) as the
+bob: halfway in ~0.2 s, settled in ~1 s. Reduce motion: 12 % speed. `?still`: the clock never advances (clouds at
+rest). Each layer's offset is accumulated (`off += dir x speed x gust x dt`), so a speed change never moves a cloud
+in a jump. The offsets are wrapped by whole tiles in JS, so the floats never grow large.
+Measured: the hub view changes 3.19 (mean pixel difference) over 4 s normally, 0.83 with Reduce motion on (the
+remainder includes the bells' slowed breathing): shots/round13/reduce-1/2.png.
+
+### Budget table (Medium, 1536 x 760 @ 2.5x; shots/round13/perf-r13-medium.txt, before = perf-r13-before-medium.txt)
+| View | round 12 (before) | round 13 |
+|---|---|---|
+| All six jellies (hub) | 213 / 1066 k | 215 / 1066 k |
+| front (hero house) | 195 / 1377 k | 197 / 1378 k |
+| Offering Shrine (most triangles) | 218 / 1472 k | 220 / 1473 k |
+| Hatchery (outside, most calls) | 241 / 1207 k | 244 / 1209 k |
+| Keeper's House | 237 / 1377 k | 240 / 1379 k |
+| every one of the 72 views | under 250 / 1.5 M | under 250 / 1.5 M (+2 or +3 calls, +~0.8 k tris) |
+
+Frame times between the two perf runs aren't comparable: the before run caught the GPU at lower clocks (mean 13.2 ms
+vs 8.0 ms after, with more drawn). So the clouds were measured on their own (tools/cloudcost.mjs, same page, wisps
+and cirrus shown/hidden alternately, 2 rounds each; shots/round13/cloudcost-medium.txt):
+
+| View (Medium) | on | off | cost |
+|---|---|---|---|
+| All six | 7.65 ms | 7.40 ms | +0.25 |
+| front | 7.10 | 7.55 | -0.45 (noise) |
+| Offering | 7.65 | 7.20 | +0.45 |
+| Hatchery | 8.60 | 8.15 | +0.45 |
+| Plaza | 6.80 | 6.65 | +0.15 |
+| In tunnel 2 | 3.95 | 3.65 | +0.30 |
+| others (assembly, tunnel 7, jellies, wide) | | | -0.25 to +0.05 |
+
+Worst +0.45 ms, about the size of the run-to-run noise. Inside the 1 ms allowance, so nothing was thinned.
+
+### Walking, network and shadows
+- navcheck (shots/round13/navcheck.txt): everything reachable.
+- networkcheck (shots/round13/networkcheck-log.txt): NETWORK OK, all 20 walks end in the right jelly. The GPU had
+  dropped to its power-saving state (P5) by the end (gpu.txt), so worst frames were 92-370 ms. Largest one-frame
+  eye steps were 0.07-0.28 m. The biggest (tunnel 9 back, 0.23 m) was re-walked alone on round 12's code: 0.20 m at
+  the same spot (-280, 7.5, 531), on a 12 ms frame. So it is old (a jetty ramp by the hub's tunnel 9 door), not the
+  clouds; walking code was not touched (shots/round13/rewalk*/).
+- shadowcheck with the jellies breathing and bobbing and the clouds drifting (shots/round13/shadows/), all 31 spots, all
+  and noao variants: Medium worst 0.04 (hearth), High worst 0.08 (one frame on the temple floor; everything else
+  0.00-0.02). No ghost shadows. The clouds are never in the shadow pass.
+- The High-quality shader warning X3595 ("gradient instruction used in a loop") in the logs was already there in round
+  12 (shots/round12/shots-log.txt). It isn't from the clouds.

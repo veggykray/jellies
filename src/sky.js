@@ -24,7 +24,9 @@ function skyMaterial(withWisps = true) {
           vec2 q = d.xz / (d.y + 0.14);
           float w = jfbm(vec3(q.x * 0.55 + uTime * 0.003, q.y * 2.0, 3.0));
           float w2 = jfbm(vec3(q * 1.7 + 4.0, 1.0));
-          float wisp = smoothstep(0.52, 0.82, w * 0.8 + w2 * 0.35) * smoothstep(0.0, 0.07, d.y) * (1.0 - smoothstep(0.3, 0.75, d.y));
+          // round 13: the baked (still) wisps only remain low on the horizon, where far clouds would barely seem to move;
+          // above that the drifting cirrus layer in src/clouds.js takes over
+          float wisp = smoothstep(0.52, 0.82, w * 0.8 + w2 * 0.35) * smoothstep(0.0, 0.07, d.y) * (1.0 - smoothstep(0.08, 0.2, d.y));
           vec3 wc = mix(vec3(1.05, 0.62, 0.72), vec3(1.9, 1.2, 0.7), pow(sd, 2.5));
           c = mix(c, wc, wisp * 0.6);
         }

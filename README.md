@@ -1,6 +1,6 @@
 # Chitin House · Jellyfish District
 
-Six giant flying jellyfish above a sea of clouds at golden hour, each carrying a walkable town of chitin (beetle-shell) buildings: the Assembly Bell in the middle, five more round it, all joined by ten see-through swaying tunnels you can walk through. It began as one detailed chitin house (jelly 1's hero house) and is the alien-world piece of the exhibit. Everything is built in code: no 3D model files and no image textures. The three reference images are in `reference/`.
+Six giant flying jellyfish drifting through a golden-hour sky above a sea of clouds, each carrying a walkable town of chitin (beetle-shell) buildings: the Assembly Bell in the middle, five more round it, all joined by ten see-through swaying tunnels you can walk through. It began as one detailed chitin house (jelly 1's hero house) and is the alien-world piece of the exhibit. Everything is built in code: no 3D model files and no image textures. The three reference images are in `reference/`.
 
 ## Run it
 
@@ -24,12 +24,36 @@ There are three camera modes. Press **F** (or **Tab**) to go to the next one, or
 | **Walk** | W A S D to move · Shift to run · click to look with the mouse (Esc frees it) or drag to look · arrow keys turn. On a tunnel floor you ride the sway with it. |
 | **Views** panel | All six jellies (the opening view), Front, Roof, Doorway, Interior, Bridge, Jellyfish, Town, Streets, Ramp, Above, Wide, Below, Both jellies, Four jellies, Tunnel, In the tunnel, Tunnel 2, In tunnel 2, Tunnel 3, In tunnel 3, Tunnel 4, In tunnel 4, Tunnel 5, In tunnel 5, Tunnel 6, In tunnel 6, Tunnel 7, In tunnel 7, Tunnel 8, In tunnel 8, Tunnel 9, In tunnel 9, Tunnel 10, In tunnel 10, Plaza, Assembly hall, Assembly Bell, Temple plaza, Spiral Temple (inside), Temple altar, Temple (outside), Playground plaza, Great Play Frame (climbing), Playground (outside), Ball-Pit Hall, Bazaar square, Market lane, Bazaar (outside), Tea & Food Hall, Growing Court, Hatchery (outside), Nursery Dome, Greenhouse |
 | **Jellyfish** panel, or keys **1**–**6** | jump to the Chitin Quarter (1), the Assembly Bell (2), the Temple of the Tide (3), the Playground Bell (4), the Drift Bazaar (5) or the Hatchery Garden (6). Key 3 drops you at the head of the causeway, facing the temple; key 4 on the Playground plaza, facing the Great Play Frame; key 5 under the Grand Awning, facing the food court; key 6 in the Growing Court, facing the Nursery Dome. |
-| **M**, or the **Reduce motion** button | calms the movement: the jellies stop bobbing and the bells breathe a quarter as much, more slowly (eases over about a second; remembered next time; starts on if your computer is set to reduce motion) |
+| **M**, or the **Reduce motion** button | calms the movement: the jellies stop bobbing, the bells breathe a quarter as much, more slowly, and the clouds slow to a crawl (eases over about a second; remembered next time; starts on if your computer is set to reduce motion) |
 | **P** | the stats overlay |
 
 When walking, the front door swings open as you approach it. You can go up the steps, into the house, and through the arch into the sleeping pod. You can also cross the bridge to the round platform. Walls, furniture and the shell balustrades stop you, so you can't walk off the edge.
 
 **Down to the town:** there's a gap in the balustrade on the left of the platform (looking from the house's front). A ramp with coral railings spirals from there down to the jellyfish floor. Down there a ring street runs round under the platform, with winding paved paths, glowing kerbs and lamps leading to each of the twelve buildings. Walk up the steps and the door swings open; every building has a furnished interior, and the towers have a spiral stair up to an upper floor. (A walkability check, `node tools/navcheck.mjs`, confirms that every door and every tower's upper floor can be reached on foot from the platform.)
+
+## Drifting clouds (round 13)
+
+The whole jelly city now seems to **float through the sky**. One steady wind carries three layers of cloud past the
+jellies, each at its own height and speed. Near things slide past quicker than far things, so your eye reads the
+city as gliding along, even though the jellies only bob in place.
+
+| Layer | Where | Speed | What you see |
+|---|---|---|---|
+| **The sea of clouds** | far below (235 m down) | 5 m/s | the cloud tops and the puffs on them move together as one body; looking down from a plaza, a cloud takes about two minutes to cross your view |
+| **Mist wisps** (new) | among the jellies, from 115 m below the towns to 90 m above them | 9 m/s | thin, soft streaks of mist drifting past and between the bells and tunnels: the fastest across your view |
+| **High cloud** (new) | 700 m up, far above the bells | 15 m/s | soft bands of high cloud gliding slowly overhead (slower across your view than the wisps, because they're so far away) |
+
+- Each layer's direction is the same wind, turned a few degrees, and its speed rises and falls gently over a minute
+  or two. Nothing ever jerks or changes direction.
+- The wisps keep out of the bells, so there is never mist inside a town or a room. They fade away as they come close
+  to you, so nothing sweeps across the screen. They are drawn behind the see-through bell walls and tunnel skins, so
+  you see them through the walls, and never over buildings, floors or yourself.
+- See it from the **All six jellies** view, from any plaza (look out through the bell wall, or up), from inside a
+  tunnel, or in Fly mode.
+- **Reduce motion (M)** slows all the clouds to about an eighth of their speed, easing over about a second (never a
+  jump). `?still` in the address bar stops them completely.
+- Quality: Low draws fewer wisps (about 150), Medium about 250, High about 420. The clouds never cast or catch shadows,
+  and they add no lights.
 
 ## The hub (round 12)
 
@@ -341,7 +365,7 @@ The **Quality** panel (Low / Medium / High) changes these settings, and it is re
 - render resolution: Low and Medium draw at 1× (the browser scales it up to the screen), High at 1.5×
 - shadow sharpness (2048 / 2048 / 4096 shadow map, covering the whole town)
 - post-processing: Low = none; Medium = bloom, edge smoothing (SMAA) and filmic colour; High = also ambient-occlusion shading (at half resolution)
-- how many tentacles and cloud puffs are drawn
+- how many tentacles, cloud puffs and mist wisps are drawn
 
 Medium is the default. If the frame rate stays below 50 fps, the render resolution drops a little automatically (down to 60%) and recovers when it can; the stats overlay shows "auto NN%" while that's happening.
 
@@ -357,8 +381,8 @@ See **PERF-NOTES.md** for the before/after measurements, what was changed, and t
 index.html                 page + on-screen UI
 src/main.js                wires everything together, render loop
 src/renderer.js            renderer + post-processing (adapted from Hebbleford)
-src/sky.js                 golden-hour sky dome + reflection environment
-src/clouds.js              cloud sea (shaded deck + billboard puffs)
+src/sky.js                 golden-hour sky dome + reflection environment (round 13: still wisps only low on the horizon)
+src/clouds.js              the clouds on one wind (round 13): cloud sea (deck + puffs), mist wisps, high cirrus
 src/jellyfish.js           bell (net-veined pearly membrane, scalloped rim), body, stalk, tentacles, oral arms;
                            distant jellyfish with mini cities; glowing tendrils for platform edges
 src/platform.js            paved island, ribbed bridge, round platform + shelter, clutter, walking areas
@@ -415,6 +439,10 @@ tools/networkcheck.mjs     are all the jellies joined up? (tunnel graph connecte
                            doors on the hub and three on every other bell, and a walk through every tunnel both ways)
 tools/doorcheck.mjs        round 12: how far every tunnel door's path and jetty pass from the buildings, how close
                            tunnels and bells come to each other, and every tunnel's length
+tools/round13.mjs          round 13 screenshots: each view 3 times a few (stepped) seconds apart to show the drift
+                           (hub, plaza, tunnel, bell wall, up, down, open), Reduce motion, Low/Medium/High, a clip
+tools/round13-sheet.py     round 13: the drift sequences as one contact sheet (rows = views, columns = frames)
+tools/round13-checks.sh    round 13: every end-of-round check in one go (shots, clip, perf, nav, network, shadows)
 tools/round12.mjs          round 12 screenshots: the hub (default, above, side), every door from inside and outside,
                            every tunnel from outside and walking inside, and the six jump keys
 tools/doors.mjs            a contact sheet of every building's door, from outside

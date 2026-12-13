@@ -388,7 +388,7 @@ export function buildBackdropJellies({ distant = 4 } = {}) {
     // round 9: 600 m+ away the stalk's glow rings, its core and the rim beads are a pixel or two: not drawn (15 draw calls)
     for (const n of ['stalkRings', 'stalkCore']) { const o = j.group.getObjectByName(n); if (o) o.visible = false; }
     j.group.traverse((o) => { if (o.isInstancedMesh && o.parent === j.group) o.visible = false; });
-    j.base = new THREE.Vector3(...d.pos); j.phase = i * 1.7;
+    j.base = new THREE.Vector3(...d.pos); j.phase = i * 1.7; j.scale = d.scale;
     return j;
   });
   const group = new THREE.Group(); group.name = 'backdropJellies';
