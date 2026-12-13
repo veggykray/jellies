@@ -134,6 +134,38 @@ export const TYPES = {
     door: { w: 0.72, spring: 1.45, top: 2.3 },
     windows: [{ y: 1.62, n: 5, r: 0.36, from: 0.8, to: TAU - 0.8 }],
   },
+  // round 10, the Hatchery Garden:
+  // the Nursery Dome: a tall egg standing on its broad end, plated from the crown nearly to the ground
+  egg: {
+    profile: [[0, 9.6], [0.35, 9.35], [1.2, 8.7], [2.2, 7.7], [3.1, 6.3], [3.75, 4.7], [4.05, 3.1], [4.05, 1.7], [3.85, 0.6], [3.9, 0]], eave: 2.4,
+    rows: [{ n: 5, s0: 0, s1: 0.26, lift: 0.1 }, { n: 8, s0: 0.18, s1: 0.46, lift: 0.13, spine: 0.16, spineEvery: 3 }, { n: 11, s0: 0.38, s1: 0.68, lift: 0.15 }, { n: 14, s0: 0.6, s1: 0.86, lift: 0.18, spine: 0.18, spineEvery: 2 }, { n: 16, s0: 0.8, s1: 1.08, lift: 0.3, rib: 1.25 }],
+    door: { w: 0.74, spring: 1.45, top: 2.3 },
+    windows: [{ y: 1.62, n: 6, r: 0.34, from: 0.75, to: TAU - 0.75 }, { y: 3.6, n: 4, r: 0.22, from: 1.2, to: TAU - 1.2 }],
+  },
+  // the Greenhouse Dome: a wide low gourd, a broad cap of plates over many slim windows (lots of light inside)
+  gourd: {
+    profile: [[0, 7.6], [0.5, 7.5], [1.8, 7.1], [3.2, 6.3], [4.4, 5.1], [5.1, 3.8], [5.35, 2.5], [5.3, 1.2], [5.15, 0]], eave: 3.6,
+    rows: [{ n: 6, s0: 0, s1: 0.28, lift: 0.12 }, { n: 10, s0: 0.2, s1: 0.5, lift: 0.14, spine: 0.16, spineEvery: 2 }, { n: 14, s0: 0.42, s1: 0.76, lift: 0.2, rib: 1.2 }],
+    door: { w: 0.9, spring: 1.55, top: 2.5 },
+    windows: [{ y: 1.7, n: 9, r: 0.38, from: 0.7, to: TAU - 0.7 }, { y: 3.1, n: 7, r: 0.3, from: 0.9, to: TAU - 0.9 }],
+  },
+  // the Seed Vault: a slim, straight-sided tower with a pointed cap, few windows (dark and cool inside)
+  vault: {
+    profile: [[0, 15.8], [0.15, 15.2], [0.6, 14.1], [1.4, 12.6], [2.15, 11.0], [2.6, 9.4], [2.8, 7.2], [2.95, 4.6], [3.1, 2.0], [3.2, 0.6], [3.3, 0]], eave: 9.0,
+    rows: [{ n: 4, s0: 0, s1: 0.3, lift: 0.1 }, { n: 7, s0: 0.22, s1: 0.56, lift: 0.12, spine: 0.2, spineEvery: 2 }, { n: 9, s0: 0.46, s1: 1.06, lift: 0.22, spine: 0.18, spineEvery: 3, rib: 1.2 }],
+    door: { w: 0.66, spring: 1.4, top: 2.2 },
+    upper: 4.4,
+    windows: [{ y: 1.6, n: 2, r: 0.26, from: 3.6, to: 5.4 }, { up: 1.45, n: 3, r: 0.28, from: 0.8, to: TAU - 0.8 }],
+  },
+  // the Hatchling Roost: a tower crowned by a wide flared rim of lifted plates (the perch ring)
+  roost: {
+    profile: [[0, 14.2], [0.4, 13.9], [1.5, 13.2], [2.6, 12.3], [3.2, 11.4], [2.75, 10.6], [2.55, 9.4], [2.6, 7.0], [2.85, 4.2], [3.2, 1.4], [3.3, 0]], eave: 10.2,
+    rows: [{ n: 5, s0: 0, s1: 0.32, lift: 0.12 }, { n: 9, s0: 0.24, s1: 0.62, lift: 0.18, spine: 0.24, spineEvery: 2 }, { n: 11, s0: 0.54, s1: 1.08, lift: 0.26, spine: 0.2, spineEvery: 2, rib: 1.25 }],
+    skirt: { y0: 11.3, y1: 10.5, n: 14, lift: 0.7, open: 0 },
+    door: { w: 0.66, spring: 1.4, top: 2.2 },
+    upper: 4.4,
+    windows: [{ y: 1.6, n: 2, r: 0.3, from: 3.6, to: 5.4 }, { up: 1.45, n: 4, r: 0.32, from: 0.5, to: TAU - 0.5 }],
+  },
   // the Porters' Rest: a squat tower of stacked shell rings, like a pile of travelling packs
   stack: {
     profile: [[0, 12.6], [0.4, 12.3], [1.6, 11.6], [2.7, 10.65], [3.05, 9.7], [2.75, 9.0], [2.95, 8.3], [3.3, 7.3], [3.05, 6.35], [3.1, 5.5], [3.45, 4.1], [3.5, 2.0], [3.55, 0]], eave: 8.4,

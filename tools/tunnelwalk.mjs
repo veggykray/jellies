@@ -43,7 +43,8 @@ for (let i = 0; i < 150; i++) {
   worstAll = Math.max(worstAll, r.worstMs); maxRide = Math.max(maxRide, r.ride);
   if (swapAt === null && rows.length > 1 && r.jelly !== rows[0].jelly) swapAt = r.s;
   if (i % 5 === 0 || r.s > 0.98) console.log(`${String(Math.round((Date.now() - t0) / 1000)).padStart(3)} s  ` + JSON.stringify(r));
-  for (const f of [0.15, 0.5, 0.85]) if (shots < 3 && r.s >= f && shots === [0.15, 0.5, 0.85].indexOf(f)) { await page.screenshot({ path: `${out}/tunnel${TI + 1}${BACK ? '-back' : ''}-${Math.round(f * 100)}.png` }); shots++; }
+  // (NOSHOTS=1: no pictures; a headless screenshot reads the frame back and can stall a frame by itself)
+  for (const f of [0.15, 0.5, 0.85]) if (!process.env.NOSHOTS && shots < 3 && r.s >= f && shots === [0.15, 0.5, 0.85].indexOf(f)) { await page.screenshot({ path: `${out}/tunnel${TI + 1}${BACK ? '-back' : ''}-${Math.round(f * 100)}.png` }); shots++; }
   if (r.s >= 0.995 || (r.s < 0 && i > 10)) { if (++arrived > 6) break; }
 }
 await page.keyboard.up('w'); await page.keyboard.up('Shift');

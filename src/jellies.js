@@ -124,7 +124,7 @@ export const JELLY_3 = {
 const J1_T3 = -1.92;
 const J4_POS = [-420, 4, 10];
 const J4_T3 = 1.6;            // jelly 4's door for tunnel 3 (towards jelly 1)
-export const J4_T5 = -0.26;   // RESERVED: jelly 4's door for tunnel 5 (round 10)
+export const J4_T5 = -0.26;   // jelly 4's door for tunnel 5 (to jelly 6, used in round 10)
 const PLAY_BUILDINGS = [
   { id: 'familyb', name: 'The Acorn House', type: 'dome', shape: 'acorn', fn: 'playfamily', th: 0.36, d: 30, s: 1.2, seed: 401 },
   { id: 'snacks', name: 'The Snack Stall', type: 'dome', shape: 'kiosk', fn: 'snacks', th: 0.98, d: 29.5, s: 0.9, seed: 402 },
@@ -164,7 +164,7 @@ export const JELLY_4 = {
 const J3_T4 = -1.3;
 const J5_POS = [-275, 14, 755];
 const J5_T4 = 1.62;           // jelly 5's door for tunnel 4 (towards jelly 3)
-export const J5_T6 = -2.49;   // RESERVED: jelly 5's door for tunnel 6 (round 10)
+export const J5_T6 = -2.49;   // jelly 5's door for tunnel 6 (to jelly 6, used in round 10)
 const BAZAAR_BUILDINGS = [
   { id: 'teahall', name: 'The Tea & Food Hall', type: 'hall', shape: 'canopy', fn: 'teahall', th: -0.32, d: 31, s: 1.18, seed: 501 },
   { id: 'guild', name: "The Traders' Guild House", type: 'tower', shape: 'guild', fn: 'guild', th: 2.42, d: 29.5, s: 1.25, seed: 502 },
@@ -194,7 +194,45 @@ export const JELLY_5 = {
   spawn: { th: J5_T4, d: 7.2 },                // key 5: under the Grand Awning, facing the food court
 };
 
-export const JELLIES = [JELLY_1, JELLY_2, JELLY_3, JELLY_4, JELLY_5];
+/* ------------------------------------------------------------------ jelly 6: The Hatchery Garden (round 10) */
+// The jelly that closes the ring 1 - 2 - 3 - 5 - 6 - 4 - 1. It hangs at about (-530, 420), 8 m up: 424 m from the
+// Playground and 421 m from the Bazaar, so tunnels 5 and 6 are the same long walk as the others. Its two doors face
+// the Playground's reserved door (J6_T5 -> J4_T5) and the Bazaar's (J6_T6 -> J5_T6); both are now used, so every
+// bell has exactly two doors. The buildings keep ~0.65 rad clear of both doors.
+const J6_POS = [-530, 8, 420];
+const J6_T5 = 2.88;           // jelly 6's door for tunnel 5 (towards jelly 4)
+const J6_T6 = 0.65;           // jelly 6's door for tunnel 6 (towards jelly 5)
+const HATCH_BUILDINGS = [
+  { id: 'keeper', name: "The Keeper's House", type: 'tower', fn: 'keeper', th: 1.45, d: 29.5, s: 1.05, seed: 601 },
+  { id: 'greenhouse', name: 'The Greenhouse Dome', type: 'dome', shape: 'gourd', fn: 'greenhouse', th: 2.12, d: 30.5, s: 1.0, seed: 602 },
+  { id: 'roost', name: 'The Hatchling Roost', type: 'tower', shape: 'roost', fn: 'roost', th: -2.6, d: 29.5, s: 1.05, seed: 603 },
+  { id: 'pottingshed', name: 'The Potting Shed', type: 'hall', fn: 'pottingshed', th: -1.95, d: 31, s: 0.9, seed: 604 },
+  { id: 'hatchnursery', name: 'The Nursery Dome', type: 'dome', shape: 'egg', fn: 'hatchnursery', th: -1.28, d: 30, s: 1.15, seed: 605 },
+  { id: 'sporelab', name: 'The Spore Lab', type: 'hall', shape: 'bulb', fn: 'sporelab', th: -0.62, d: 30.5, s: 0.95, seed: 606 },
+  { id: 'seedvault', name: 'The Seed Vault', type: 'tower', shape: 'vault', fn: 'seedvault', th: 0.0, d: 29.5, s: 1.0, seed: 607 },
+];
+const NURSERY = HATCH_BUILDINGS.find((b) => b.id === 'hatchnursery');
+
+export const JELLY_6 = {
+  id: 'hatchery',
+  name: 'The Hatchery Garden',
+  seed: 6,
+  position: J6_POS,
+  // jade-to-lime bell leaning yellow-green (clearly not jelly 2's teal), deep-green ribs, lime tentacles
+  theme: {
+    bellColor: new THREE.Color(0.62, 1.0, 0.5), bellEmissive: new THREE.Color(0.12, 0.26, 0.06), veinTint: new THREE.Color(0.75, 1.0, 0.45), silver: 1, bellOpacity: 0.12,
+    bodyColor: new THREE.Color(0.12, 0.3, 0.14), bodyEmissive: new THREE.Color(0.18, 0.42, 0.14),
+    tentColor: new THREE.Color(0.8, 1.0, 0.6),
+  },
+  hero: false,
+  ring: null,
+  plaza: { r: 22.5, r0: 3.2, garden: true },   // paved out from the mound; no planters (the court has its own beds)
+  garden: { entry: J6_T5, second: J6_T6, nursery: { th: NURSERY.th, d: NURSERY.d, s: NURSERY.s }, openings: HATCH_BUILDINGS.map((b) => b.th) }, // the Growing Court (src/garden.js)
+  buildings: HATCH_BUILDINGS,
+  spawn: { th: NURSERY.th, d: 9.3, yaw: NURSERY.th + Math.PI }, // key 6: in the Growing Court on the Nursery path, facing the Nursery Dome
+};
+
+export const JELLIES = [JELLY_1, JELLY_2, JELLY_3, JELLY_4, JELLY_5, JELLY_6];
 
 /* ------------------------------------------------------------------ tunnels */
 // from: [jelly index, angle of the doorway in that jelly]; the tunnel finds the doorways itself
@@ -209,4 +247,9 @@ export const TUNNELS = [
   // tunnel 4 (round 9): the Temple's last door to the Drift Bazaar; drops 6 m, bends the other way, a long shallow
   // sag and slower, wider sway, with a warm gold wash
   { id: 'j3-j5', name: 'Tunnel 4', from: [2, J3_T4], to: [4, J5_T4], seed: 173, opts: { bend: -0.045, sag: 19, swayX: 1.25, swayY: 0.8, emissive: new THREE.Color(0.26, 0.17, 0.04) } },
+  // tunnels 5 and 6 (round 10) close the ring through the Hatchery Garden, both with a cool green wash.
+  // Tunnel 5: the Playground's reserved door to the Hatchery; climbs 4 m, a gentle S-bend, quick small sway
+  { id: 'j4-j6', name: 'Tunnel 5', from: [3, J4_T5], to: [5, J6_T5], seed: 211, opts: { bend: 0.04, sag: 14, swayX: 0.95, swayY: 1.05, colorA: new THREE.Color(0.6, 1.0, 0.78), colorB: new THREE.Color(0.72, 1.0, 0.52), emissive: new THREE.Color(0.06, 0.24, 0.12) } },
+  // Tunnel 6: the Bazaar's reserved door to the Hatchery; drops 6 m, bends the other way, the deepest sag, slow wide sway
+  { id: 'j5-j6', name: 'Tunnel 6', from: [4, J5_T6], to: [5, J6_T6], seed: 239, opts: { bend: -0.055, sag: 24, swayX: 1.35, swayY: 0.85, colorA: new THREE.Color(0.55, 0.95, 0.85), colorB: new THREE.Color(0.7, 1.0, 0.5), emissive: new THREE.Color(0.1, 0.26, 0.06) } },
 ];

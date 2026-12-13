@@ -515,3 +515,70 @@ Tea & Food Hall door: 248 calls / 1.62 M before the trims, about 219 / 1.30 M af
   was pinched to a half-metre gap by the tower's narrow waist. Up on a tower's stair the wall margin is now 0.1 m.
 - shadowcheck on Medium and High (shots/round9/shadows/): 0.00 at the Bazaar plaza, the Tea & Food Hall and every older
   spot. Tunnels show 0.02–0.24 on single frames: that's the tube swaying between renders, as in round 8.
+
+## Round 10: the Hatchery Garden, tunnels 5 and 6, the ring closed
+
+Measured on Medium (`node tools/perf.mjs r10`, full table in shots/round10/perf-r10-medium.txt, 64 views). As before,
+draw calls and triangles are the numbers to trust; frame times move with the laptop's GPU state (see below).
+
+| View | draw calls | triangles | end of round 9 |
+|---|---|---|---|
+| All six jellies (the opening view) | 212 | 1222 k | five: 201 / 1187 k |
+| front (busiest) | 216 | 1468 k | 210 / 1479 k |
+| wide | 155 | 945 k | 160 / 1010 k |
+| tunnel 5 / in tunnel 5 | 144 / 122 | 662 k / 550 k | new |
+| tunnel 6 / in tunnel 6 | 106 / 147 | 540 k / 642 k | new |
+| Growing Court | 130 | 860 k | new |
+| Hatchery (outside, the most calls) | 226 | 1167 k | new |
+| Nursery Dome / Greenhouse | 125 / 213 | 869 k / 1305 k | new |
+| Keeper / Seed Vault / Potting Shed / Spore Lab / Roost | 202 / 131 / 122 / 119 / 135 | 1356 k / 911 k / 881 k / 882 k / 852 k | new |
+| Porters' Rest / Traders' Guild | 225 / 208 | 1374 k / 1394 k | 195 / 1233 k, 200 / 1384 k |
+
+**Worst view: front (jelly 1's hero house), 216 draw calls and 1.47 M triangles. The most draw calls: Hatchery (outside),
+226.** Budget is 250 / 1.5 M, and every one of the 64 views is under it. Views in jellies 4 and 5 gained 50–150 k
+triangles because the Hatchery stand-in and tunnels 5 and 6 are now in shot.
+
+Hatchery pieces:
+- Town at full detail, inside the jelly: the court plus 7 buildings about 120 calls / 860 k.
+- Stand-in: 9.5 k triangles (budget 12 k).
+- Each room (interiorStats, budget 60 / 250 k): Nursery 24 / 101 k, Greenhouse 25 / 123 k, Keeper 36 / 168 k,
+  Seed Vault 26 / 156 k, Potting Shed 19 / 106 k, Spore Lab 24 / 116 k, Roost 22 / 121 k.
+- Room builds: 58–98 ms in 6–7 slices, the largest slice 32 ms.
+- No new lights. The garden's glow is one merged mesh plus one instanced mesh at the shared *subtle* level, and each
+  room's glowing bits are merged into one mesh too.
+- The garden's movement (fronds, motes, hatchlings) is all in the vertex shader. Only the still parts cast shadows
+  (bed walls, terrace, mound).
+
+Trims made to fit the sixth jelly and two more tunnels:
+- A tunnel you're in neither end of now hides its tendrils, and its shell draws only the "far" part: every other hoop,
+  without the floor beads or jetties (one draw range on the same mesh). The front view went from 1.56 M to 1.47 M.
+- The tentacles on jellies you're not in drop from 45 % to 30 % of their count.
+- The fifth backdrop jelly at (-1000, 10, 420) went: it hung 470 m from the Hatchery and read as a seventh ring jelly.
+
+### Walking, network and shadows
+- networkcheck (shots/round10/networkcheck.txt): 6 jellies, 6 tunnels (352–359 m door to door), graph connected, no bell
+  over two doors, routes found to every jelly, and all 12 walks (every tunnel both ways) end in the right jellyfish.
+- navcheck (shots/round10/navcheck.txt): every building's ground floor and every tower's upper floor reachable in all six
+  jellies, plus the Growing Court's paths (round the mound, between the bed rings, the outer walk, both tunnel doors, the
+  Nursery path). Two fixes on the way:
+  - The grow-beds' collision bulged about 1.3 m into the paths between them, leaving a 0.8 m squeeze. It's now two rows
+    of smaller circles that hug the bed corners, and the paths are 2.4 m clear.
+  - The Keeper's House look-out bench and spyglass sat across the top of the stair. They've moved round the room.
+- shadowcheck on Medium and High (shots/round10/shadows/): 0.00 at the Growing Court and the Greenhouse, and at every
+  older spot.
+  - Tunnels show 0.00–0.12 on single frames.
+  - Three single readings jumped (tunnel 4 1.0, tunnel 5 0.7, hero/Playground plaza 0.08). A recheck of those spots on both
+    qualities gave 0.00–0.05 everywhere, so they were frame stalls, not ghost shadows.
+- A first-visit hitch found and fixed: the garden's sprouts and bulbs are *instanced* meshes, a shader variant the
+  load-time warm-up didn't make, so they compiled on arrival (241 ms). The warm-up now also compiles an instanced proxy
+  for every shared material.
+
+### The laptop's power state (why frame times are high this round)
+Every tunnel walk this round had a worst frame of about 500 ms (round 9: 85–175 ms). That is the machine:
+- Standing perfectly still in jelly 1 for a minute gives a ~500 ms stall about once a second.
+- The round 9 code, unpacked into a temporary folder and run side by side, shows exactly the same.
+- At the time the GPU sat in power state P8 at 210–495 MHz (plugged in, Windows "Balanced"). During round 9 it ran at
+  about 930 MHz.
+
+The CPU is idle during those frames, so the browser is waiting on the graphics card. Re-measure frame times with the
+laptop on "Best performance" before reading anything into them. Draw calls and triangles are unaffected.

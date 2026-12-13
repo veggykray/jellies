@@ -1,5 +1,5 @@
 // Walkability check: flood-fill the layered walking rules from jelly 1's platform, through every tunnel
-// into every jelly (round 9: five jellies, four tunnels), and report which buildings (ground floor and, for towers, the upper floor; for the
+// into every jelly (round 10: six jellies, six tunnels in a ring), and report which buildings (ground floor and, for towers, the upper floor; for the
 // Assembly Hall its gallery and dais) you can reach on foot.
 import { chromium } from 'playwright-core';
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -62,6 +62,14 @@ const res = await page.evaluate(() => {
     const cuts = J.play.aves.map((a) => ((a - a0) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)).sort((a, b) => a - b);
     cuts.forEach((c, i) => { const n = i + 1 < cuts.length ? cuts[i + 1] : cuts[0] + 2 * Math.PI; m['lane' + (i + 1)] = hitAt(a0 + (c + n) / 2, 15.0); m['outerWalk' + (i + 1)] = hitAt(a0 + (c + n) / 2, 20.7, 0.8); });
     out['market:' + J.cfg.id] = m;
+  }
+  // round 10: the Hatchery's Growing Court: the walk round the mound, between the bed rings, the outer walk, both door paths
+  for (const J of app.jellies) if (J.cfg.garden) {
+    const o = J.group.position, Y0 = J.play.Y0 + o.y, g = J.cfg.garden, pc = (th, r) => [o.x + Math.sin(th) * r, o.z + Math.cos(th) * r];
+    const hitAt = (th, r, rad = 1.0) => { const [cx, cz] = pc(th, r); return pts.some(([x, z, yy]) => Math.hypot(x - cx, z - cz) < rad && Math.abs(yy - Y0) < 0.4); };
+    const near = (th, r) => { const [cx, cz] = pc(th, r); let best = 1e9, by = 0; for (const [x, z, yy] of pts) { const d = Math.hypot(x - cx, z - cz); if (d < best) { best = d; by = yy; } } return [Math.round(best * 100) / 100, Math.round((by - Y0) * 100) / 100]; };
+    out['garden-near:' + J.cfg.id] = { mound: near(g.nursery.th + 1.5, 4.6), bed: near(g.nursery.th + 1.5, 9.3), d5: near(g.entry, 11), inCourt: pts.filter(([x, z]) => Math.hypot(x - o.x, z - o.z) < 24).length };
+    out['garden:' + J.cfg.id] = { moundWalk: hitAt(g.nursery.th + 1.5, 4.6), bedWalk: hitAt(g.nursery.th + 1.5, 9.3), outerWalk: hitAt(g.nursery.th + 1.5, 13.8, 0.6), door5Path: hitAt(g.entry, 11), door6Path: hitAt(g.second, 11), nurseryPath: hitAt(g.nursery.th, 7.1) };
   }
   const hc = app.jellies[0].house.main.center;
   out.hero = { ground: pts.some(([x, z, y]) => Math.hypot(x - hc.x, z - hc.z) < 1.5) };

@@ -20,11 +20,14 @@ import { circleBlockers } from './nav.js';
 import { applyShadowPolicy } from './optimize.js';
 import { buildPlaygroundSteps, playgroundStandIn } from './playground.js';
 import { buildBazaarSteps, bazaarStandIn } from './bazaar.js';
+import { buildGardenSteps, gardenStandIn } from './garden.js';
 
-// round 9: a jelly's big outdoor centrepiece (built with its town): the Playground's play park, the Bazaar's market
+// round 9: a jelly's big outdoor centrepiece (built with its town): the Playground's play park, the Bazaar's market,
+// (round 10) the Hatchery's Growing Court
 const CENTREPIECES = {
   play: { steps: buildPlaygroundSteps, standIn: playgroundStandIn },
   market: { steps: buildBazaarSteps, standIn: bazaarStandIn },
+  garden: { steps: buildGardenSteps, standIn: gardenStandIn },
 };
 const pieceOf = (cfg) => { for (const k of Object.keys(CENTREPIECES)) if (cfg[k]) return { ...CENTREPIECES[k], opts: cfg[k] }; return null; };
 

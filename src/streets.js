@@ -287,7 +287,7 @@ export function* buildStreetsSteps({ ramp = null, ring = null, plaza = null, exi
     lamp(p.x, p.z, th + (out ? Math.PI : 0), 2.8 + R() * 0.5, floorAt(r));
   }
   // plaza planters: glow plants and seed pods in pairs between the lamps
-  if (plaza && !plaza.market) for (let k = 0; k < 11; k++) {
+  if (plaza && !plaza.market && !plaza.garden) for (let k = 0; k < 11; k++) {
     const th = (k / 11) * TAU + 0.21, r = RR - 3.6;
     if (spurAngles.some((s) => Math.abs(wrap(th - s.th)) < s.half + 0.12)) continue;
     const p = pol(th, r), y = floorAt(r);

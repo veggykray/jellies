@@ -95,8 +95,8 @@ export function* buildBazaarSteps({ entry = 0, reserved = null, avenues = [], se
       { n: 26, s0: 0.72, s1: 1.0, lift: 0.42, spine: 0.4, spineEvery: 2, rib: 1.5 },
     ];
     // saffron, bronze and gold-green plates with the odd violet one: a market roof
-    const hues = [C(1.0, 0.62, 0.15), C(0.85, 0.42, 0.12), C(0.95, 0.78, 0.3), C(0.55, 0.62, 0.2), C(0.6, 0.3, 0.55), C(0.9, 0.5, 0.3)];
-    const plates = carapacePlates(car, rows, 1, R, (r, i) => { const c = hues[Math.floor(R() * hues.length)].clone(); return c.lerp(plateColor(R, 0.2), 0.3).multiplyScalar(0.85 + R() * 0.3); }, { scale: 2.2 });
+    const hues = [C(1.0, 0.62, 0.15), C(0.85, 0.42, 0.12), C(0.95, 0.78, 0.3), C(0.55, 0.62, 0.2), C(0.9, 0.5, 0.3), C(0.75, 0.5, 0.18)]; // round 10: calmer (no violet, less rainbow)
+    const plates = carapacePlates(car, rows, 1, R, (r, i) => { const c = hues[Math.floor(R() * hues.length)].clone(); return c.lerp(plateColor(R, 0.2), 0.12).multiplyScalar(0.85 + R() * 0.25); }, { scale: 2.2 });
     const pl = buildPlates(car.S, plates, { nu: 7, nv: 9, ribRadius: 0.1, ribSegs: 16, ribRadial: 4 });
     put('plate', pl.plates); L.rib.push(...pl.ribs); L.ribDark.push(...pl.spines);
     // a rolled lip all round the rim, and a crown: a nacre boss with a tall twisted horn and a ring of spines

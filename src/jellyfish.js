@@ -343,7 +343,7 @@ export function buildBackdropJellies({ distant = 4 } = {}) {
     { pos: [560, 30, -640], scale: 1.45, bell: [1.0, 0.55, 0.8], em: [0.5, 0.2, 0.35], body: [0.9, 0.6, 0.66], tent: [1.0, 0.7, 0.85], yaw: 1.3 },
     { pos: [-760, 110, -1050], scale: 2.4, bell: [0.7, 0.55, 1.0], em: [0.3, 0.2, 0.55], body: [0.7, 0.6, 0.85], tent: [0.85, 0.75, 1.0], yaw: 2.1 },
     { pos: [560, 120, -200], scale: 1.0, bell: [1.0, 0.85, 0.7], em: [0.5, 0.3, 0.15], body: [0.9, 0.7, 0.55], tent: [1.0, 0.85, 0.65], yaw: 0.2 },
-    { pos: [-1000, 10, 420], scale: 1.1, bell: [0.6, 0.85, 1.0], em: [0.15, 0.3, 0.55], body: [0.55, 0.65, 0.85], tent: [0.7, 0.9, 1.0], yaw: 0.8 },
+    // (round 10: the fifth backdrop jelly, at (-1000, 10, 420), went: it hung 470 m from the Hatchery Garden and read as a seventh ring jelly)
   ].slice(0, distant).map((d, i) => {
     const j = makeJellyfish({
       name: 'farJelly' + i, scale: d.scale, seed: 30 + i * 7, segs: 48, tentacles: 60, tentSegs: 14, tentRadial: 3, arms: 4, city: true, breath: 0.012, canalOpacity: 0.35, canalWidth: 0.3, canalSegs: 16, tentAlpha: 0.26,

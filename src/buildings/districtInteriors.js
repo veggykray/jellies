@@ -12,7 +12,9 @@ import { plateColor } from '../materials/chitin.js';
 import { spiralLift, WALL } from './districtBuilding.js';
 import { dressRoom } from './roomDressing.js';
 import { tube, tint, gridGeometry, lerp, clamp } from '../util.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { softBox } from './softFurnishings.js';
+import { gardenMaterials, sproutGeometry, hatchlingGeometry } from '../garden.js';
 
 const PI = Math.PI;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -569,7 +571,7 @@ const RECIPES2 = {
     lightsDome(k, b, k.P(Math.PI, k.wallR(Math.PI) - 1.6, 2.3));
   },
 };
-Object.assign(RECIPES, RECIPES2, RECIPES3(), RECIPES4(), RECIPES5());
+Object.assign(RECIPES, RECIPES2, RECIPES3(), RECIPES4(), RECIPES5(), RECIPES6());
 
 // the upper-floor window nearest to `want` that isn't over the stairwell
 function pickUpperWindow(b, want) {
@@ -1213,5 +1215,221 @@ function RECIPES5() { return {
     pouf(k, k.P(0, 0.3, H1), { fab: 2 });
     podCluster(k, k.P(0, 0, H1 + 2.6), { n: 3 });
     k.lights.push({ pos: k.P(0.35, 0.5, 2.0), intensity: 2.8, distance: 6 }, { pos: k.P(0, 0, H1 + 2.3), intensity: 3.5, distance: 7 });
+  },
+}; }
+
+/* ================================================================== jelly 6: The Hatchery Garden (round 10) */
+// the garden's soft lime glow (the shared "subtle" level): a room collects its glowing bits here and adds them
+// as one mesh at the end
+function softGlow(k) { return k._soft ||= []; }
+function finishGlow(k) {
+  if (!k._soft?.length) return;
+  const g = k._soft.map((q) => { for (const a of Object.keys(q.attributes)) if (!['position', 'normal'].includes(a)) q.deleteAttribute(a); return q.index ? q.toNonIndexed() : q; });
+  const m = new THREE.Mesh(mergeGeometries(g, false), gardenMaterials().bulb); m.name = 'softGlow'; m.castShadow = false; m.receiveShadow = false;
+  k.group.add(m); k._soft = null;
+}
+const at = (p, x, y, z) => p.clone().add(V(x, y, z));
+// an egg pod in a pearly nest cup on a short stem; glow = a soft lime inner light, otherwise pearly
+function eggPod(k, p, { s = 1, glow = false, R = k.R } = {}) {
+  k.put('rib', tube([V(0, 0, 0), V(0.02, 0.22 * s, 0), V(0, 0.42 * s, 0)], 0.035 * s, 6, 5, false, (t) => 1.3 - 0.4 * t), p);
+  const cup = new THREE.SphereGeometry(0.17 * s, 14, 6, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45); cup.rotateX(Math.PI); cup.translate(0, 0.58 * s, 0); k.put('nacre', cup, p);
+  const egg = new THREE.SphereGeometry(0.12 * s, 14, 10); egg.scale(1, 1.32, 1); egg.translate(0, 0.62 * s, 0);
+  if (glow) { egg.translate(p.x, p.y, p.z); softGlow(k).push(egg); } else k.put('nacreLight', egg, p, R() * 6);
+}
+// a warming plate: a low bronze disc with a dark coil, a pearly lid half-open over a clutch of eggs
+function warmingPlate(k, p, rot, R) {
+  k.put('lacquerBronze', new THREE.CylinderGeometry(0.42, 0.46, 0.08, 24).translate(0, 0.62, 0), p);
+  for (let i = 0; i < 4; i++) k.put('lacquerBronze', tube([V(Math.sin(i * 1.57) * 0.36, 0.6, Math.cos(i * 1.57) * 0.36), V(Math.sin(i * 1.57) * 0.42, 0, Math.cos(i * 1.57) * 0.42)], 0.03, 4, 5), p);
+  const coil = []; for (let i = 0; i <= 60; i++) { const f = i / 60, a = f * Math.PI * 6, r = 0.06 + f * 0.3; coil.push(V(Math.cos(a) * r, 0.67, Math.sin(a) * r)); } k.put('ribDark', tube(coil, 0.012, 90, 3), p);
+  for (let i = 0; i < 4; i++) { const a = i * 1.6 + R(); const e = new THREE.SphereGeometry(0.075, 12, 8); e.scale(1, 1.3, 1); e.translate(Math.sin(a) * 0.17, 0.75, Math.cos(a) * 0.17); if (i % 2) { e.translate(p.x, p.y, p.z); softGlow(k).push(e); } else k.put('nacreLight', e, p); }
+  k.put('rib', new THREE.TorusGeometry(0.43, 0.03, 6, 32).rotateX(Math.PI / 2).translate(0, 0.67, 0), p); // a rolled rim; the eggs sit open on the coil
+  k.block(p, 0.55);
+}
+// a climbing vine up the wall from the floor: a wandering stem with pairs of leaves
+function wallVine(k, th, { h = 2.4, level = 0, R = k.R } = {}) {
+  const pts = []; for (let i = 0; i <= 10; i++) { const f = i / 10, y = level + f * h, t = th + Math.sin(f * 7 + th * 3) * 0.06; pts.push(k.P(t, k.wallR(t, y - level + 0.01) - 0.06, y)); }
+  k.add('stem', tube(pts, 0.022, 20, 4));
+  for (let i = 1; i < 20; i++) { const q = new THREE.CatmullRomCurve3(pts).getPoint(i / 20), s = 0.07 + R() * 0.06;
+    for (const sg of [-1, 1]) { const lf = gridGeometry(1, 2, (u, v) => V(sg * v * s * 1.8, (u - 0.5) * s * Math.sin(v * Math.PI) * 1.2 - v * v * s * 0.6, v * s * 0.4)); lf.rotateY(k.face(th) + Math.PI + (R() - 0.5) * 0.6); lf.translate(q.x, q.y, q.z); k.add('stem', lf); } }
+  k.useWall(th - 0.12, th + 0.12, level, level + h, level);
+}
+// a tray of seedlings (sprouts on loam in a lacquered tray) at p (p.y = the surface it sits on)
+function seedTray(k, p, rot, R, { w = 0.5, d = 0.32 } = {}) {
+  k.put('lacquer', softBox({ w: w / 2, h: 0.03, d: d / 2, e1: 0.2, e2: 0.2, nu: 10, nv: 4 }).translate(0, 0.035, 0), p, rot);
+  const soil = new THREE.BoxGeometry(w - 0.04, 0.02, d - 0.04); soil.translate(0, 0.06, 0); k.put('bodyFine', soil, p, rot);
+  for (let i = 0; i < 6; i++) { const g = sproutGeometry(); g.scale(0.6, 0.6, 0.6); g.rotateY(R() * 6); g.translate((i % 3 - 1) * w * 0.3, 0.07, (Math.floor(i / 3) - 0.5) * d * 0.45); k.put('stem', g, p, rot); }
+}
+// a wall of small seed drawers between two angles (lacquer fronts with pearl knobs, a few soft-glowing labels)
+function drawerWall(k, th0, th1, y0, y1, { level = 0, R = k.R } = {}) {
+  k.useWall(th0, th1, level + y0, level + y1, level);
+  const rows = Math.round((y1 - y0) / 0.24);
+  for (let j = 0; j < rows; j++) {
+    const y = level + y0 + (j + 0.5) * (y1 - y0) / rows, rr = (th) => k.wallR(th, y - level) - 0.16;
+    for (let th = th0 + 0.04; th < th1 - 0.04;) {
+      const w = 0.26, p = k.P(th, rr(th), y);
+      k.put(j % 3 === 1 ? 'lacquerBronze' : 'lacquer', softBox({ w: w / 2 - 0.01, h: 0.1, d: 0.14, e1: 0.3, e2: 0.2, nu: 8, nv: 4 }), p, k.face(th));
+      const kn = new THREE.SphereGeometry(0.018, 6, 4); kn.translate(0, 0, 0.15); k.put('nacre', kn, p, k.face(th) + Math.PI);
+      if (R() < 0.12) { const lb = new THREE.BoxGeometry(0.1, 0.04, 0.01); lb.translate(0, 0.05, 0.15); lb.applyMatrix4(new THREE.Matrix4().makeRotationY(k.face(th) + Math.PI)); lb.translate(p.x, p.y, p.z); softGlow(k).push(lb); }
+      th += (w + 0.02) / rr(th);
+    }
+  }
+}
+// a leaning ladder against the wall at angle th
+function ladder(k, th, { h = 2.6, level = 0 } = {}) {
+  const foot = (sx) => k.P(th + sx, k.wallR(th + sx, 0.5) - 0.65, level), top = (sx) => k.P(th + sx, k.wallR(th + sx, h - 0.2) - 0.08, level + h);
+  const dx = 0.09; for (const sx of [-dx, dx]) k.add('rib', tube([foot(sx), top(sx)], 0.025, 4, 5));
+  for (let i = 1; i < 9; i++) { const f = i / 9; k.add('rib', tube([foot(-dx).lerp(top(-dx), f), foot(dx).lerp(top(dx), f)], 0.018, 2, 4)); }
+}
+// a glass jar on the shelf/bench at p with a few spores or a sprout inside
+function specimenJar(k, p, R, s = 1) {
+  k.put('glass', new THREE.LatheGeometry([[0, 0], [0.08, 0], [0.09, 0.05], [0.09, 0.2], [0.06, 0.25], [0.06, 0.28], [0, 0.28]].map(([x, y]) => new THREE.Vector2(x * s, y * s)), 12), p);
+  k.put('lacquerBronze', new THREE.CylinderGeometry(0.065 * s, 0.065 * s, 0.03 * s, 10).translate(0, 0.29 * s, 0), p);
+  if (R() < 0.4) { const g = new THREE.SphereGeometry(0.035 * s, 7, 5); g.translate(p.x, p.y + 0.1 * s, p.z); softGlow(k).push(g); }
+  else k.put('podSkin', new THREE.SphereGeometry(0.04 * s, 8, 6).translate(0, 0.07 * s, 0), p);
+}
+
+function RECIPES6() { return {
+  hatchnursery(k, b) { // the Nursery Dome: rows of egg pods with a soft inner light, warming plates, tiny cradles, the keeper's stool
+    const R = k.R;
+    // two curved rows of egg pods round the room, every other one softly glowing
+    for (const [r, n, off] of [[k.wallR(Math.PI, 0.6) - 0.65, 11, 0], [k.wallR(Math.PI, 0.6) - 1.45, 8, 0.12]]) for (let i = 0; i < n; i++) {
+      const th = 0.75 + off + (i / (n - 1)) * (Math.PI * 2 - 1.5 - off * 2), p = k.P(th, r);
+      eggPod(k, p, { s: 1.15 + R() * 0.3, glow: (i + (off ? 1 : 0)) % 2 === 0 }); k.block(p, 0.25);
+    }
+    // warming plates in the middle, under a hanging cluster of lamp pods
+    warmingPlate(k, k.P(Math.PI / 2, 1.0), k.face(Math.PI / 2), R); warmingPlate(k, k.P(-Math.PI / 2, 1.0), k.face(-Math.PI / 2), R);
+    podCluster(k, k.P(0, 0, 3.4), { n: 4, drop: 1.0 });
+    // tiny cradles by the door side and the keeper's stool and a basket of soft nesting fluff
+    cradle(k, k.P(0.55, k.wallR(0.55) - 0.75), k.face(0.55), { s: 0.42, fab: 0 }); cradle(k, k.P(-0.55, k.wallR(-0.55) - 0.75), k.face(-0.55), { s: 0.42, fab: 2 });
+    shellSeat(k, k.P(Math.PI, 0.7), k.face(Math.PI) + Math.PI, { fab: 1, s: 0.7 });
+    basket(k, k.P(Math.PI + 0.35, 1.0), { s: 0.8, fill: 'nacre' });
+    rug(k, k.P(0, 0.2), 1.1);
+    k.lights.push({ pos: k.P(0, 0.3, 2.6), intensity: 2.6, distance: 7 }, { pos: k.P(Math.PI, 1.6, 1.8), intensity: 1.8, distance: 5 });
+    finishGlow(k);
+  },
+  greenhouse(k, b) { // the Greenhouse Dome: a central tree, vines climbing every wall, potting benches, watering tendrils
+    const R = k.R, c = k.P(0, 0);
+    // the central tree: a twisting trunk in a raised round bed, boughs of leaf clusters (glow plants) up top
+    k.put('lacquerBronze', new THREE.CylinderGeometry(1.0, 1.08, 0.42, 28, 1, true).translate(0, 0.21, 0), c);
+    k.put('bodyFine', new THREE.CircleGeometry(1.0, 28).rotateX(-Math.PI / 2).translate(0, 0.4, 0), c);
+    k.put('rib', new THREE.TorusGeometry(1.04, 0.05, 6, 40).rotateX(Math.PI / 2).translate(0, 0.43, 0), c);
+    const trunk = []; for (let i = 0; i <= 10; i++) { const f = i / 10; trunk.push(V(Math.sin(f * 5) * 0.12, 0.4 + f * 3.1, Math.cos(f * 4) * 0.1)); } k.put('rib', tube(trunk, 0.16, 24, 8, false, (t) => 1.4 - 0.6 * t), c);
+    for (let j = 0; j < 6; j++) { const a = j * 1.05 + R() * 0.3, y0 = 2.0 + (j % 3) * 0.45, L2 = 0.9 + R() * 0.5, pts = [];
+      for (let i = 0; i <= 6; i++) { const f = i / 6; pts.push(V(Math.sin(a) * f * L2, y0 + Math.sin(f * Math.PI) * 0.3, Math.cos(a) * f * L2)); }
+      k.put('rib', tube(pts, 0.05, 12, 5, false, (t) => 1.2 - 0.6 * t), c);
+      const e = pts[6]; plant(k, c.clone().add(V(e.x, e.y - 0.2, e.z)), 0.75); k.blockers.pop(); }
+    plant(k, c.clone().add(V(0.3, 0.42, 0.2)), 0.7); plant(k, c.clone().add(V(-0.35, 0.42, -0.1)), 0.6);
+    k.block(c, 1.25);
+    // vines up the walls between the windows
+    for (let i = 0; i < 9; i++) wallVine(k, 0.6 + (i / 8) * (Math.PI * 2 - 1.2), { h: 2.0 + R() * 0.9 });
+    // potting benches along the back with trays of seedlings and pots
+    for (const th of [Math.PI - 0.7, Math.PI + 0.7]) { const p = k.P(th, k.wallR(th) - 0.75); workbench(k, p, k.face(th) + Math.PI / 2, { len: 1.3 });
+      for (const f of [-0.35, 0.35]) seedTray(k, at(p, Math.cos(k.face(th)) * f, 0.9, -Math.sin(k.face(th)) * f), k.face(th), R); }
+    for (let i = 0; i < 5; i++) item(k, k.P(Math.PI + (i - 2) * 0.16, k.wallR(Math.PI) - 0.35), R() * 6, 'pots');
+    // watering tendrils hanging from the crown, a glass bead of water at each tip
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2, top = k.P(a, 1.6, 3.6), tip = k.P(a + 0.2, 1.9, 2.3 + R() * 0.4);
+      k.add('stem', tube([top, top.clone().lerp(tip, 0.5).add(V(0, -0.1, 0)), tip], 0.02, 10, 4, false, (t) => 1 - 0.6 * t));
+      const d = new THREE.SphereGeometry(0.045, 8, 6); d.scale(1, 1.4, 1); d.translate(tip.x, tip.y - 0.05, tip.z); k.add('glass', d); }
+    for (let i = 0; i < 3; i++) basket(k, k.P(1.1 + i * 0.25, k.wallR(1.2) - 0.5), { s: 0.85, fill: 'podSkin' });
+    k.lights.push({ pos: k.P(0, 0.2, 3.0), intensity: 3.4, distance: 8 }, { pos: k.P(Math.PI, 2.0, 1.9), intensity: 2.0, distance: 6 });
+    finishGlow(k);
+  },
+  keeper(k, b) { // the Keeper's House: a lived-in home below (table, notebooks, seed jars); bed and a look-out up top
+    const R = k.R, T = b.tower, H1 = T.H1;
+    towerLevels(k);
+    { const tc = k.P(0.2, 0.35); table(k, tc, { r: 0.55, h: 0.72, fruit: true, seed: 611 }); seatsAround(k, tc, 2, 0.95, 0.4, 1);
+      for (let i = 0; i < 3; i++) item(k, tc.clone().add(V((R() - 0.5) * 0.45, 0.74, (R() - 0.5) * 0.45)), R() * 6, 'scrolls'); }
+    kettleHearth(k, k.P(Math.PI + 0.9, T.ri - 0.75), { r: 0.42, s: 0.65 }); k.block(k.P(Math.PI + 0.9, T.ri - 0.75), 0.55);
+    shelfArc(k, Math.PI + 0.3, Math.PI + 1.3, [0.8, 1.3, 1.8], { goods: 'jars' });
+    for (let i = 0; i < 4; i++) specimenJar(k, k.P(Math.PI + 0.45 + i * 0.22, k.wallR(Math.PI + 0.45 + i * 0.22, 1.3) - 0.2, 1.31), R, 0.9);
+    plant(k, k.P(-1.2, T.ri - 0.5), 0.7);
+    // up top: the bed, a wall of notebooks, and the look-out: a bench under the windows and a spyglass
+    { const { p, rotY } = k.wall(Math.PI, 0.85, H1, 1.4); podBed(k, p, rotY, { w: 0.6, l: 1.0, canopy: true, fab: 2, seed: 612 }); k.blockers[k.blockers.length - 1].y = b.base + H1; }
+    shelfArc(k, Math.PI + 0.7, Math.PI + 1.5, [0.7, 1.2, 1.7], { goods: 'scrolls', level: H1 });
+    // (the stair comes up at about 5.9 rad and turns toward 0, so the look-out sits round the other side, clear of it)
+    wallBench(k, 1.0, 1.9, { level: H1, fab: 1 });
+    spyglass(k, k.P(2.35, k.wallR(2.35, H1 + 1.2) - 0.7, H1), k.face(2.35) + Math.PI);
+    podCluster(k, k.P(0, 0, H1 + 2.6), { n: 3 });
+    k.lights.push({ pos: k.P(0.2, 0.4, 2.2), intensity: 2.6, distance: 6 }, { pos: k.P(0, 0, H1 + 2.3), intensity: 3.2, distance: 7 });
+    finishGlow(k);
+  },
+  seedvault(k, b) { // the Seed Vault: dark and cool, walls of seed drawers, a ladder, a few soft glowing labels
+    const R = k.R, T = b.tower, H1 = T.H1;
+    towerLevels(k);
+    drawerWall(k, Math.PI + 0.25, Math.PI + 1.6, 0.35, 1.95); drawerWall(k, Math.PI - 1.5, Math.PI - 0.95, 0.35, 1.35);
+    ladder(k, Math.PI + 0.9, { h: 2.2 });
+    storage(k, k.P(-1.2, T.ri - 0.4), { n: 2, s: 0.6 });
+    { const tc = k.P(0.3, 0.3); table(k, tc, { r: 0.5, h: 0.72, fruit: false, seed: 621 }); for (let i = 0; i < 5; i++) specimenJar(k, tc.clone().add(V((R() - 0.5) * 0.5, 0.74, (R() - 0.5) * 0.5)), R, 0.7); shellSeat(k, tc.clone().add(V(0.7, 0, 0.2)), 0, { fab: 3, s: 0.7 }); }
+    for (let i = 0; i < 4; i++) basket(k, k.P(Math.PI + 1.75 + i * 0.2, T.ri - 0.2), { s: 0.7, fill: 'nacre' });
+    // up top: more drawers all round, sacks of seed, a sorting bench
+    drawerWall(k, 0.6, 2.2, 0.35, 1.7, { level: H1 }); drawerWall(k, -2.2, -0.6, 0.35, 1.7, { level: H1 });
+    { const p = k.P(Math.PI, k.wallR(Math.PI, H1 + 1) - 0.8, H1); workbench(k, p, k.face(Math.PI) + Math.PI / 2, { len: 1.2 }); k.blockers[k.blockers.length - 1].y = b.base + H1;
+      for (const f of [-0.3, 0.3]) seedTray(k, at(p, Math.cos(k.face(Math.PI)) * f, 0.9, -Math.sin(k.face(Math.PI)) * f), k.face(Math.PI), R); }
+    podCluster(k, k.P(0, 0, H1 + 2.6), { n: 2 });
+    k.lights.push({ pos: k.P(0.3, 0.3, 2.1), intensity: 1.8, distance: 5.5 }, { pos: k.P(0, 0, H1 + 2.2), intensity: 2.2, distance: 6 });
+    finishGlow(k);
+  },
+  pottingshed(k, b) { // the Potting Shed: tools on the walls, sacks of soil, trays of seedlings on benches
+    const R = k.R;
+    for (const sd of [-1, 1]) { const th = sd * Math.PI / 2, p = k.P(th, k.wallR(th) - 0.8); workbench(k, p, k.face(th) + Math.PI / 2, { len: 1.8 });
+      for (const f of [-0.55, 0, 0.55]) seedTray(k, at(p, Math.cos(k.face(th)) * f, 0.9, -Math.sin(k.face(th)) * f), k.face(th), R); }
+    toolRack(k, Math.PI - 0.55, 1.6, { width: 1.3 }); toolRack(k, Math.PI + 0.55, 1.6, { width: 1.3 });
+    // sacks of loam slumped by the back wall, one spilling
+    for (let i = 0; i < 6; i++) { const th = Math.PI + (i - 2.5) * 0.17, p = k.P(th, k.wallR(th) - 0.55 - (i % 2) * 0.25), s2 = 0.85 + R() * 0.35;
+      k.put('bodyFine', new THREE.SphereGeometry(0.26 * s2, 12, 8).scale(1, 1.25, 0.85).translate(0, 0.3 * s2, 0), p, R() * 6);
+      k.put('rib', new THREE.TorusGeometry(0.1 * s2, 0.02, 4, 10).rotateX(Math.PI / 2).translate(0, 0.62 * s2, 0), p); k.block(p, 0.35); }
+    { const sp = k.P(Math.PI + 0.75, k.wallR(Math.PI + 0.75) - 1.1); k.put('bodyFine', new THREE.SphereGeometry(0.42, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.25, 1), sp); }
+    // stacks of empty shell pots, a watering pod, a big trough of seedlings in the middle
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) k.put('nacre', new THREE.CylinderGeometry(0.11, 0.08, 0.14, 10, 1, true).translate(0, 0.07 + j * 0.06, 0), k.P(0.8 + i * 0.16, k.wallR(0.9) - 0.4));
+    { const tc = k.P(0, 1.0); k.put('lacquerBronze', softBox({ w: 0.8, h: 0.25, d: 0.32, e1: 0.25, e2: 0.2, nu: 14, nv: 6 }).translate(0, 0.28, 0), tc, b.yaw + Math.PI / 2);
+      for (let i = 0; i < 4; i++) seedTray(k, at(tc, Math.sin(b.yaw + Math.PI / 2) * (i - 1.5) * 0.4, 0.5, Math.cos(b.yaw + Math.PI / 2) * (i - 1.5) * 0.4), b.yaw, R, { w: 0.36 }); k.block(tc, 0.9); }
+    hangingFood(k, k.P(Math.PI, 1.6), { r: 0.5, y: 2.3 }); // bunches of drying herbs
+    k.lights.push({ pos: k.P(0, 1.0, 2.2), intensity: 2.8, distance: 7 }, { pos: k.P(Math.PI, 2.0, 2.0), intensity: 2.0, distance: 6 });
+    finishGlow(k);
+  },
+  sporelab(k, b) { // the Spore Lab: shelves of glass jars, a great lens on a stand, drying racks of spore discs
+    const R = k.R;
+    shelfArc(k, Math.PI - 1.2, Math.PI - 0.35, [0.9, 1.4, 1.9], { goods: 'jars' });
+    for (let i = 0; i < 8; i++) { const th = Math.PI + 0.35 + (i % 4) * 0.2, y = i < 4 ? 0.91 : 1.41; specimenJar(k, k.P(th, k.wallR(th, y) - 0.2, y), R, 0.85); }
+    k.useWall(Math.PI + 0.25, Math.PI + 1.2, 0.8, 1.6); shelfArc(k, Math.PI + 0.25, Math.PI + 1.2, [0.9, 1.4], { goods: 'pods', depth: 0.3 });
+    // the great lens: a bronze stand with a ring of nacre round a glass disc, over a tray of spores
+    { const p = k.P(0.95, 1.5), rot = k.face(0.95); workbench(k, p, rot + Math.PI / 2, { len: 1.3 }); starLens(k, at(p, 0, 0.88, 0), rot, { s: 0.55 });
+      for (let i = 0; i < 4; i++) specimenJar(k, at(p, Math.cos(rot) * (i - 1.5) * 0.25, 0.88, -Math.sin(rot) * (i - 1.5) * 0.25 + 0.15), R, 0.6); }
+    // drying racks: tall frames with shelves of spore discs
+    for (const th of [-1.0, -1.7]) { const p = k.P(th, k.wallR(th) - 0.6), rot = k.face(th);
+      for (const sx of [-0.4, 0.4]) k.put('rib', tube([V(sx, 0, 0), V(sx, 1.9, 0)], 0.03, 4, 5), p, rot);
+      for (let j = 0; j < 5; j++) { const y = 0.3 + j * 0.36; k.put('lacquer', new THREE.BoxGeometry(0.85, 0.02, 0.4).translate(0, y, 0), p, rot);
+        for (let i = 0; i < 3; i++) k.put(i % 2 ? 'nacre' : 'plate', tint(new THREE.CylinderGeometry(0.1, 0.1, 0.015, 12).translate((i - 1) * 0.26, y + 0.02, 0), plateColor(R, 0.3)), p, rot); }
+      k.block(p, 0.5); }
+    // a big glass vessel in the middle with spores drifting inside (a few soft lime motes, still)
+    { const c = k.P(0, 0.6); k.put('lacquerBronze', new THREE.CylinderGeometry(0.42, 0.5, 0.3, 20).translate(0, 0.15, 0), c);
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, rr = (y) => 0.44 * Math.sin(Math.min(1, (y + 0.1) / 1.1) * Math.PI * 0.9) + 0.06; const pts = []; for (let j = 0; j <= 8; j++) { const y = j / 8 * 1.2; pts.push(V(Math.sin(a) * rr(y), 0.3 + y, Math.cos(a) * rr(y))); } k.put('lacquerBronze', tube(pts, 0.018, 12, 4), c); }
+      k.put('lacquerBronze', new THREE.TorusGeometry(0.47, 0.03, 6, 28).rotateX(Math.PI / 2).translate(0, 0.85, 0), c); // a ribbed bronze cage round the drifting spores
+      for (let i = 0; i < 9; i++) { const g = new THREE.SphereGeometry(0.025 + R() * 0.02, 6, 4); g.translate(c.x + (R() - 0.5) * 0.5, c.y + 0.5 + R() * 0.7, c.z + (R() - 0.5) * 0.5); softGlow(k).push(g); }
+      k.block(c, 0.65); }
+    shellSeat(k, k.P(1.3, 1.0), k.face(1.3) + Math.PI, { fab: 2, s: 0.75 });
+    k.lights.push({ pos: k.P(0.95, 1.4, 2.0), intensity: 2.6, distance: 6 }, { pos: k.P(Math.PI, 1.0, 2.2), intensity: 2.2, distance: 6 });
+    finishGlow(k);
+  },
+  roost(k, b) { // the Hatchling Roost: perch trees, nests and feed bins below; up top perches round the windows, hatchlings resting
+    const R = k.R, T = b.tower, H1 = T.H1;
+    towerLevels(k);
+    perchTree(k, k.P(0, 0.2), { h: 2.4, nests: 3, seed: 631 }); k.block(k.P(0, 0.2), 0.5);
+    for (let i = 0; i < 3; i++) { const p = k.P(Math.PI + 0.6 + i * 0.45, T.ri - 0.35); basket(k, p, { s: 0.9, fill: i === 1 ? 'nacre' : 'podSkin' }); }
+    storage(k, k.P(-1.3, T.ri - 0.4), { n: 2, s: 0.6 });
+    const perched = (p, rot) => { const g = hatchlingGeometry(new THREE.Color(0.8, 0.95, 0.7)); g.deleteAttribute('color'); g.applyMatrix4(new THREE.Matrix4().makeRotationX(-0.25)); g.scale(1.1, 1.1, 1.1); k.put('nacreLight', g, p, rot); };
+    // hatchlings resting on the tree's boughs and on the nests
+    for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4; perched(k.P(0, 0.2).add(V(Math.sin(a) * 0.55, 1.2 + i * 0.32, Math.cos(a) * 0.55)), a + Math.PI / 2); }
+    // up top: a ring of perch rails under the windows, nests along a shelf, more hatchlings
+    for (const th of [0.5, Math.PI / 2 + 0.4, Math.PI, -Math.PI / 2 - 0.4, -0.5]) {
+      const a = k.P(th - 0.25, k.wallR(th - 0.25, H1 + 1.1) - 0.35, H1 + 1.1), c2 = k.P(th + 0.25, k.wallR(th + 0.25, H1 + 1.1) - 0.35, H1 + 1.1);
+      k.add('rib', tube([a, a.clone().lerp(c2, 0.5).add(V(0, -0.05, 0)), c2], 0.03, 10, 5));
+      for (const f of [0.3, 0.7]) if (R() < 0.75) perched(a.clone().lerp(c2, f).add(V(0, 0.07, 0)), k.face(th) + Math.PI);
+    }
+    for (let i = 0; i < 4; i++) { const th = Math.PI + 0.7 + i * 0.25, p = k.P(th, k.wallR(th, H1 + 0.5) - 0.4, H1); const nest = new THREE.TorusGeometry(0.17, 0.07, 6, 16); nest.rotateX(Math.PI / 2); nest.translate(0, 0.08, 0); k.put(k.fab(3), nest, p);
+      eggPod(k, p.clone().add(V(0, -0.45, 0)), { s: 0.7, glow: i % 2 === 0 }); }
+    podCluster(k, k.P(0, 0, H1 + 2.6), { n: 3 });
+    k.lights.push({ pos: k.P(0, 0.6, 2.4), intensity: 2.6, distance: 6 }, { pos: k.P(0, 0, H1 + 2.3), intensity: 3.0, distance: 7 });
+    finishGlow(k);
   },
 }; }

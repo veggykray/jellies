@@ -23,11 +23,18 @@ props come out different), and its own set of buildings built from the shared ki
 | 3 | **The Temple of the Tide** (done, round 7) | a tall spiral temple, shrine pods round a reflecting basin, a processional path winding up the bell wall | violet-indigo bell, silver veins | spiral ramp kit (reuse the tower stair maths at large scale), altar, hanging censers, wall frescos as glowing vein patterns |
 | 4 | **The Playground Bell** (done, round 8) | the Great Play Frame (a walk-up climbing ribcage with nets, rungs, landings and a look-out), slide tubes, swing pods, a shell carousel, bouncy pads, seven play buildings | coral-orange bell, mint veins | (built: `src/playground.js`, six new building shapes) |
 | 5 | **The Drift Bazaar** (done, round 9) | the Grand Awning (a shell-plate canopy on eight legs) over a food court, three curved lanes of open stalls (six kinds), swaying lantern strings, seven market buildings | saffron-gold bell, bronze ribs | (built: `src/bazaar.js`, four new building shapes) |
-| 6 | **The Hatchery Garden** (idea) | glowing gardens, egg-pod nurseries, little skyray hatchlings | jade / lime bell | glow-plant beds (instanced), egg pods with soft inner light, little flying creatures |
-| 7 | **The Lantern Library** (idea) | shelves spiralling up a tall hollow tower, reading pods, scroll lifts | warm amber bell | tall-tower interior with several floors, shelf walls (instanced books/scrolls), lift baskets |
-| 8 | **The Steam Baths** (idea) | warm pools in shell basins, steam, changing pods | cool aqua bell | water material (reuse `water` from the kit), soft particle steam, tiled pool shells |
+| 6 | **The Hatchery Garden** (done, round 10) | the Growing Court (grow-beds, frond trees, spore pods), skyray hatchlings circling and perched, seven garden buildings | jade-lime bell, deep-green ribs | (built: `src/garden.js`, four new building shapes) |
 
-Order: Assembly (done), Temple (done), Playground (done), Bazaar (done), **Hatchery next (jelly 6, round 10, closing the ring)**. Library and Baths later.
+All six are done (rounds 6–10) and the ring is closed.
+
+### Later ideas (not scheduled)
+A new jellyfish needs a bell with a free door, and every bell now has two. A seventh would mean either
+allowing three holes in `membraneMaterial` (`uHoles`) or hanging it off a tunnel branch.
+
+| # | Jelly | What's in it | Colours | New pieces it needs |
+|---|---|---|---|---|
+| 7 | **The Lantern Library** (later) | shelves spiralling up a tall hollow tower, reading pods, scroll lifts | warm amber bell | tall-tower interior with several floors, shelf walls (instanced books/scrolls), lift baskets |
+| 8 | **The Steam Baths** (later) | warm pools in shell basins, steam, changing pods | cool aqua bell | water material (reuse `water` from the kit), soft particle steam, tiled pool shells |
 
 ## Walkable tunnels between jellies (done, round 6; long see-through tunnels in round 7: `src/tunnel.js`)
 
@@ -74,7 +81,7 @@ The rule that worked for round 4 scales up: **only what you're near is detailed.
 So with 6 jellies: about 170 + 5 × 8 + 2 tunnels × 6 ≈ 222 calls, and about 1.1 M + 0.3 M + 0.08 M ≈ 1.5 M
 triangles, the very top of the budget, so stand-ins should aim lower than 60 k where possible.
 
-## Closing the ring (updated in round 9)
+## The ring (closed in round 10)
 
 The jellies make a ring: 1 - 2 - 3 - 5 - 6 - 4 - 1, every bell with exactly two doors.
 
@@ -84,12 +91,15 @@ The jellies make a ring: 1 - 2 - 3 - 5 - 6 - 4 - 1, every bell with exactly two 
 | 2 | jelly 2 <-> jelly 3 | done (round 7) |
 | 3 | jelly 1 <-> jelly 4 | done (round 8; jelly 1 is now full) |
 | 4 | jelly 3 <-> jelly 5 | done (round 9; jelly 3 is now full) |
-| 5 | jelly 4 <-> jelly 6 | round 10 (jelly 4's reserved door at -0.26, `J4_T5`) |
-| 6 | jelly 5 <-> jelly 6 | round 10 |
+| 5 | jelly 4 <-> jelly 6 | done (round 10) |
+| 6 | jelly 5 <-> jelly 6 | done (round 10) |
 
-- **Jelly 6, the Hatchery Garden**: about (-530, 8, 420), about 424 m from the Playground and 421 m from the
-  Bazaar. Its two doors face the Playground's reserved door (-0.26, `J4_T5`) and the Bazaar's reserved door
-  (-2.49, `J5_T6`). After that every bell has exactly two doors and the ring is closed.
+- Every bell has exactly two doors and the six tunnels make one ring, so there are always two ways round.
+  The nearest-jelly logic keeps exactly one town at full detail: the one whose bell you're in or, in a tunnel,
+  the nearer end.
+- Learned in round 10: Three's vertex colours are linear, so a "mid green" of 0.3 comes out pastel. Plant colours need
+  values about a third of what looks right on paper. A Lathe profile must run from the rim up to the crown, or
+  its faces point inward.
 - **Budget room** (Medium): the busiest views are the Tea & Food Hall seen from its door (about 220 calls / 1.3 M),
   the hero-house front and the Great Play Frame (about 1.45 M). From another jellyfish, jelly 1's platform now keeps only
   its deck, and the backdrop jellies drop their stalk rings and rim beads (round 9). A new stand-in is ~11 k triangles /

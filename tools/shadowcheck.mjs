@@ -48,6 +48,13 @@ const PLACES = {
   teahall: `(() => { const b = __app.building('teahall'); if (!b) return null; const [cx,,cz] = b.center, [dx,,dz] = b.door; let vx = dx-cx, vz = dz-cz; const l = Math.hypot(vx,vz); vx/=l; vz/=l;
     return { jelly: 4, x: cx + vx*l*0.6, z: cz + vz*l*0.6, yaw: Math.atan2(vx, vz) + 0.2, pitch: -0.3, y: b.base + 0.3, mx: -vx*0.2, mz: -vz*0.2 }; })()`,
   tunnel4: `(() => { const t = __app.tunnels[3]; if (!t) return null; const p = t.at(0.6).p, q = t.at(0.66).p; return { jelly: -1, x: p.x, z: p.z, yaw: Math.atan2(-(q.x-p.x), -(q.z-p.z)), pitch: -0.25, y: p.y + 0.5, mx: (q.x-p.x)*0.05, mz: (q.z-p.z)*0.05 }; })()`,
+  // round 10: the Hatchery Garden (the Growing Court, the biggest room: the Greenhouse Dome), tunnels 5 and 6
+  growingCourt: `(() => { const J = __app.jellies[5]; if (!J) return null; const c = J.group.position, a = J.cfg.garden.nursery.th;
+    return { jelly: 5, x: c.x + Math.sin(a)*9.3, z: c.z + Math.cos(a)*9.3, yaw: a + Math.PI + 0.4, pitch: -0.18, y: c.y - 9.76 + 0.3, mx: Math.cos(a)*0.2, mz: -Math.sin(a)*0.2 }; })()`,
+  greenhouse: `(() => { const b = __app.building('greenhouse'); if (!b) return null; const [cx,,cz] = b.center, [dx,,dz] = b.door; let vx = dx-cx, vz = dz-cz; const l = Math.hypot(vx,vz); vx/=l; vz/=l;
+    return { jelly: 5, x: cx + vx*l*0.6, z: cz + vz*l*0.6, yaw: Math.atan2(vx, vz) + 0.2, pitch: -0.3, y: b.base + 0.3, mx: -vx*0.2, mz: -vz*0.2 }; })()`,
+  tunnel5: `(() => { const t = __app.tunnels[4]; if (!t) return null; const p = t.at(0.4).p, q = t.at(0.46).p; return { jelly: -1, x: p.x, z: p.z, yaw: Math.atan2(-(q.x-p.x), -(q.z-p.z)), pitch: -0.25, y: p.y + 0.5, mx: (q.x-p.x)*0.05, mz: (q.z-p.z)*0.05 }; })()`,
+  tunnel6: `(() => { const t = __app.tunnels[5]; if (!t) return null; const p = t.at(0.6).p, q = t.at(0.66).p; return { jelly: -1, x: p.x, z: p.z, yaw: Math.atan2(-(q.x-p.x), -(q.z-p.z)), pitch: -0.25, y: p.y + 0.5, mx: (q.x-p.x)*0.05, mz: (q.z-p.z)*0.05 }; })()`,
   tunnel3: `(() => { const t = __app.tunnels[2]; if (!t) return null; const p = t.at(0.3).p, q = t.at(0.36).p; return { jelly: -1, x: p.x, z: p.z, yaw: Math.atan2(-(q.x-p.x), -(q.z-p.z)), pitch: -0.25, y: p.y + 0.5, mx: (q.x-p.x)*0.05, mz: (q.z-p.z)*0.05 }; })()`,
 };
 const STEPS = [[0, 0], [1, 0.04], [2, 0.08], [3, 0.12], [4, 0.16]];

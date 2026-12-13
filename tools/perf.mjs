@@ -7,7 +7,7 @@ const label = process.argv[2] || 'run';
 const base = process.env.URL || 'http://127.0.0.1:5210/';
 const W = +(process.env.W || 1536), H = +(process.env.H || 760), DPR = +(process.env.DPR || 2.5);
 // default list (round 7): the round 6 views plus jelly 3, tunnel 2, the temple and its shrines
-const VIEWS = (process.env.VIEWS || 'wide,front,interior,town,streets,hall,tower,jellies,all,tunnel,inTunnel,tunnel2,inTunnel2,plaza,assembly,assemblyHall,gallery,council,temple,templePlaza,climb,altar,offering,bellringer,pilgrims,censers,tidewatch,tunnel3,inTunnel3,playPlaza,playFrame,playground,ballpitHall,puppet,snacks,familya,familyb,minders,toyshop,tunnel4,inTunnel4,bazaarSquare,marketLane,bazaar,teahallIn,guild,weighhouse,lanternmaker,clothhouse,curios,porters').split(',');
+const VIEWS = (process.env.VIEWS || 'wide,front,interior,town,streets,hall,tower,jellies,all,tunnel,inTunnel,tunnel2,inTunnel2,plaza,assembly,assemblyHall,gallery,council,temple,templePlaza,climb,altar,offering,bellringer,pilgrims,censers,tidewatch,tunnel3,inTunnel3,playPlaza,playFrame,playground,ballpitHall,puppet,snacks,familya,familyb,minders,toyshop,tunnel4,inTunnel4,bazaarSquare,marketLane,bazaar,teahallIn,guild,weighhouse,lanternmaker,clothhouse,curios,porters,tunnel5,inTunnel5,tunnel6,inTunnel6,growingCourt,hatchery,nurseryIn,greenhouseIn,keeper,seedvault,pottingshed,sporelab,roost').split(',');
 const QS = (process.env.QS || 'low,medium,high').split(',');
 const SECS = +(process.env.SECS || 3);
 // the bed view: standing in the main room looking through the arch into the sleeping pod
@@ -19,6 +19,8 @@ const SPECIAL = { bed: { walk: [0.3, -2.4, -1.18, -0.2] }, hall: { inside: 'hear
   climb: { climb: 0.45 },
   // round 9: the Drift Bazaar's rooms (teahallIn is a view of its own)
   guild: { inside: 'guild' }, weighhouse: { inside: 'weighhouse' }, lanternmaker: { inside: 'lanternmaker' }, clothhouse: { inside: 'clothhouse' }, curios: { inside: 'curios' }, porters: { inside: 'porters' },
+  // round 10: the Hatchery Garden's rooms (nurseryIn and greenhouseIn are views of their own)
+  keeper: { inside: 'keeper' }, seedvault: { inside: 'seedvault' }, pottingshed: { inside: 'pottingshed' }, sporelab: { inside: 'sporelab' }, roost: { inside: 'roost' },
   // round 8: the Playground Bell's rooms
   puppet: { inside: 'puppet' }, snacks: { inside: 'snacks' }, familya: { inside: 'familya' }, familyb: { inside: 'familyb' }, minders: { inside: 'minders' }, toyshop: { inside: 'toyshop' } };
 

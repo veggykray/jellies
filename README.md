@@ -1,6 +1,6 @@
 # Chitin House · Jellyfish District
 
-One detailed chitin (beetle-shell) house and a walkable town of twelve more, inside the bell of a giant flying jellyfish, above a sea of clouds at golden hour. It's the first piece of the alien-world exhibit. Everything is built in code: no 3D model files and no image textures. The three reference images are in `reference/`.
+A ring of six giant flying jellyfish above a sea of clouds at golden hour, each carrying a walkable town of chitin (beetle-shell) buildings, all joined by long see-through swaying tunnels you can walk through. It began as one detailed chitin house (jelly 1's hero house) and is the alien-world piece of the exhibit. Everything is built in code: no 3D model files and no image textures. The three reference images are in `reference/`.
 
 ## Run it
 
@@ -19,16 +19,70 @@ There are three camera modes. Press **F** (or **Tab**) to go to the next one, or
 
 | | |
 |---|---|
-| **Orbit** (default) | drag to orbit · scroll to zoom (right out to all four jellies) · right-drag or middle-drag to pan · **arrow keys** (or W A S D) slide the view across the world · Space / E up, Q / Ctrl down · Shift moves faster |
+| **Orbit** (default) | drag to orbit · scroll to zoom (right out to all six jellies) · right-drag or middle-drag to pan · **arrow keys** (or W A S D) slide the view across the world · Space / E up, Q / Ctrl down · Shift moves faster |
 | **Fly** | W A S D to fly where you're looking · Space / E up · Q / Ctrl down · Shift for 5× speed · click to look with the mouse (Esc frees it) or drag to look. You glide to a stop rather than halting dead. You can fly anywhere outside, but the only way *into* a jellyfish is through a tunnel's iris doorway (or a jump key). There is a floor just above the clouds and a ceiling. |
 | **Walk** | W A S D to move · Shift to run · click to look with the mouse (Esc frees it) or drag to look · arrow keys turn. On a tunnel floor you ride the sway with it. |
-| **Views** panel | Front, Roof, Doorway, Interior, Bridge, Jellyfish, Town, Streets, Ramp, Above, Wide, Below, Both jellies, Four jellies, Tunnel, In the tunnel, Tunnel 2, In tunnel 2, Tunnel 3, In tunnel 3, Plaza, Assembly hall, Assembly Bell, Temple plaza, Spiral Temple (inside), Temple altar, Temple (outside), Playground plaza, Great Play Frame (climbing), Playground (outside), Ball-Pit Hall |
-| **Jellyfish** panel, or keys **1**–**4** | jump to the Chitin Quarter (1), the Assembly Bell (2), the Temple of the Tide (3) or the Playground Bell (4). Key 3 drops you at the head of the causeway, facing the temple; key 4 on the Playground plaza, facing the Great Play Frame. |
+| **Views** panel | All six jellies (the opening view), Front, Roof, Doorway, Interior, Bridge, Jellyfish, Town, Streets, Ramp, Above, Wide, Below, Both jellies, Four jellies, Tunnel, In the tunnel, Tunnel 2, In tunnel 2, Tunnel 3, In tunnel 3, Tunnel 4, In tunnel 4, Tunnel 5, In tunnel 5, Tunnel 6, In tunnel 6, Plaza, Assembly hall, Assembly Bell, Temple plaza, Spiral Temple (inside), Temple altar, Temple (outside), Playground plaza, Great Play Frame (climbing), Playground (outside), Ball-Pit Hall, Bazaar square, Market lane, Bazaar (outside), Tea & Food Hall, Growing Court, Hatchery (outside), Nursery Dome, Greenhouse |
+| **Jellyfish** panel, or keys **1**–**6** | jump to the Chitin Quarter (1), the Assembly Bell (2), the Temple of the Tide (3), the Playground Bell (4), the Drift Bazaar (5) or the Hatchery Garden (6). Key 3 drops you at the head of the causeway, facing the temple; key 4 on the Playground plaza, facing the Great Play Frame; key 5 under the Grand Awning, facing the food court; key 6 in the Growing Court, facing the Nursery Dome. |
 | **P** | the stats overlay |
 
 When walking, the front door swings open as you approach it. You can go up the steps, into the house, and through the arch into the sleeping pod. You can also cross the bridge to the round platform. Walls, furniture and the shell balustrades stop you, so you can't walk off the edge.
 
 **Down to the town:** there's a gap in the balustrade on the left of the platform (looking from the house's front). A ramp with coral railings spirals from there down to the jellyfish floor. Down there a ring street runs round under the platform, with winding paved paths, glowing kerbs and lamps leading to each of the twelve buildings. Walk up the steps and the door swings open; every building has a furnished interior, and the towers have a spiral stair up to an upper floor. (A walkability check, `node tools/navcheck.mjs`, confirms that every door and every tower's upper floor can be reached on foot from the platform.)
+
+## The whole world (round 10)
+
+Six jellyfish hang in a ring about 420 m across each side, and six tunnels join them: 1 - 2 - 3 - 5 - 6 - 4 - 1.
+Every jellyfish has exactly two tunnel doors, so you can walk from any jellyfish to any other, either way round.
+The page opens on **All six jellies**. Zoom out in Orbit and you can see the whole ring at once.
+
+| # | Jellyfish | Key | Bell | What's there |
+|---|---|---|---|---|
+| 1 | The Chitin Quarter | 1 | pink-gold | the hero chitin house on its platform, a ramp down to a town of twelve homes, towers and workshops |
+| 2 | The Assembly Bell | 2 | deep teal | the great Assembly Hall (tiered seats round a glowing pool), a speaker's spire, scribes and archives |
+| 3 | The Temple of the Tide | 3 | violet-indigo | a spiral temple you can climb to the altar, shrine pods round a reflecting basin |
+| 4 | The Playground Bell | 4 | coral-orange | the Great Play Frame (climb to the look-out), slide tubes, swings, carousel, bouncy pads, seven play buildings |
+| 5 | The Drift Bazaar | 5 | saffron-gold | the Grand Awning over a food court, three lanes of market stalls, seven market buildings |
+| 6 | The Hatchery Garden | 6 | jade-lime | the Growing Court (glowing grow-beds, frond trees, spore pods), skyray hatchlings, seven garden buildings |
+
+| Tunnel | Joins | Door to door | Colour |
+|---|---|---|---|
+| 1 | Chitin Quarter ↔ Assembly Bell | 352 m | pink to teal |
+| 2 | Assembly Bell ↔ Temple of the Tide | 358 m | violet-teal |
+| 3 | Chitin Quarter ↔ Playground Bell | 359 m | coral-mint |
+| 4 | Temple of the Tide ↔ Drift Bazaar | 355 m | warm gold |
+| 5 | Playground Bell ↔ Hatchery Garden | 358 m | mint to lime |
+| 6 | Drift Bazaar ↔ Hatchery Garden | 359 m | sea-green to lime |
+
+## The Hatchery Garden and the ring closed (round 10)
+
+The sixth jellyfish, **the Hatchery Garden**, has a jade-to-lime bell, deep-green ribs and lime tentacles. It
+closes the ring: **tunnel 5** comes in from the Playground and **tunnel 6** from the Bazaar, both with a cool
+green wash.
+
+In the middle is **the Growing Court**:
+- a tall **mother frond tree** of braided tendrils on a mossy mound, its fronds drooping and swaying;
+- two rings of **grow-beds**: shell troughs of dark loam planted with rows of sprouts, a third of them carrying a softly glowing bulb;
+- **spore pods** on stalks, each with a few motes drifting slowly round it;
+- five smaller **frond trees** round the outer walk;
+- a low **terrace wall** of shell plates with a planter along the top.
+
+Paths cut through the beds to both tunnel doors and the Nursery. Baby **skyray hatchlings** circle in two flocks,
+over the mother tree and over the Nursery Dome, and a few rest on horn **roost perches** by the Nursery path. All
+the movement (fronds, motes, hatchlings) runs on the graphics card.
+
+The court is a raised, terraced garden rather than a sunken one. The jellyfish floor is a single surface, so the
+beds and terrace stand up from it instead.
+
+| Building | Shape | Inside |
+|---|---|---|
+| The Nursery Dome | dome (a tall egg, plated almost to the ground) | two curved rows of egg pods in pearl cups (every other one softly glowing), warming plates of eggs on coils, tiny cradles, the keeper's stool |
+| The Greenhouse Dome | dome (a wide low gourd with many windows) | a central tree in a raised bed, vines climbing every wall, potting benches with seedling trays, watering tendrils from the crown |
+| The Keeper's House | tower | a table with notebooks, a kettle hearth, shelves of seed jars; upstairs a canopied bed, a wall of notebooks and a look-out with a spyglass |
+| The Seed Vault | tower (slim, few windows) | walls of seed drawers (a few softly glowing labels), a ladder, jars on the table; upstairs more drawers and a sorting bench |
+| The Potting Shed | hall | benches of seedling trays, tool racks, slumped sacks of loam, stacks of pots, drying herbs |
+| The Spore Lab | hall (a puffball) | shelves of specimen jars, a great lens on a bench, drying racks of spore discs, a bronze cage of drifting spores |
+| The Hatchling Roost | tower (crowned by a flared perch rim) | a perch tree with nests and resting hatchlings, feed baskets; upstairs perch rails under the windows and nests of eggs |
 
 ## The Assembly Bell and the tunnel (round 6, lengthened in round 7)
 
@@ -208,6 +262,8 @@ src/platform.js            paved island, ribbed bridge, round platform + shelter
 src/props.js               alien street props: sealed seed pods, tendril lamps, coral-rib balustrades, shell pots
 src/jellies.js             the list of jellyfish (the Chitin Quarter, the Assembly Bell, the Temple of the Tide, the
                            Playground Bell), their buildings, and the tunnels
+src/garden.js              the Hatchery's Growing Court: mother tree, grow-beds (instanced sprouts and bulbs), spore pods and
+                           motes, frond trees, terrace, hatchling flocks and perches, and its stand-in
 src/bazaar.js              the Drift Bazaar's market: the Grand Awning, the food court, the stall lanes (six stall kinds),
                            lantern strings and clutter, and its stand-in
 src/playground.js          the Playground's play park: the Great Play Frame (walkable spiral, landings, look-out), slide

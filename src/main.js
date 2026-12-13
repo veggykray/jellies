@@ -8,6 +8,7 @@ import { buildJelly } from './jelly.js';
 import { JELLIES, TUNNELS } from './jellies.js';
 import { frameLift, playMaterials } from './playground.js';
 import { bazaarMaterials } from './bazaar.js';
+import { gardenMaterials } from './garden.js';
 import { kitMaterials } from './buildings/interiorKit.js';
 import { poolMaterial } from './streets.js';
 import { materials as libMaterials } from './materials/library.js';
@@ -21,6 +22,8 @@ import { BELL_PROFILE } from './jellyfish.js';
 import { applyShadowPolicy } from './optimize.js';
 
 const Q = new URLSearchParams(location.search), SHOT = Q.has('shot');
+// ?shot only: a short log of what each frame did, so a test tool can tell what came just before a long frame
+const ev = SHOT ? (name) => { const L = (window.__ev ||= []); L.push([performance.now(), name]); if (L.length > 4000) L.splice(0, 2000); } : () => {};
 const status = (s) => { const l = document.getElementById('loading-text'); if (l) l.textContent = s; };
 const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
@@ -218,6 +221,23 @@ async function start() {
         ...(th ? { teahallIn: { label: 'Tea & Food Hall', pos: th.toWorld(0.12, th.R0 - 1.7, th.base + 1.7).add(c).toArray(), target: th.toWorld(Math.PI, 1.2, th.base + 0.9).add(c).toArray() } } : {}),
       });
     }
+    // round 10: the Hatchery Garden (jelly 6)
+    const J6 = jellies.find((j) => j.cfg.garden);
+    if (J6) {
+      const c = J6.group.position, gd = J6.cfg.garden, Y0 = -9.76, nth = gd.nursery.th;
+      const at = (th, r, y) => c.clone().add(new THREE.Vector3(Math.sin(th) * r, y, Math.cos(th) * r));
+      const inside = (fn, back = 1.6, look = 0.9) => { const b = J6.buildings.find((q) => q.spec.fn === fn); if (!b) return null;
+        return { pos: b.toWorld(0.12, b.R0 - back, b.base + 1.68).add(c).toArray(), target: b.toWorld(Math.PI, 1.0, b.base + look).add(c).toArray() }; };
+      const nu = inside('hatchnursery'), gh = inside('greenhouse');
+      Object.assign(VIEWS, {
+        growingCourt: { label: 'Growing Court', pos: at(nth + Math.PI + 0.35, 13.6, Y0 + 2.4).toArray(), target: at(nth, 6, Y0 + 3.2).toArray() },
+        hatchery: { label: 'Hatchery (outside)', pos: at(nth + 0.6, 88, 24).toArray(), target: at(0, 0, -3).toArray() },
+        ...(nu ? { nurseryIn: { label: 'Nursery Dome', ...nu } } : {}),
+        ...(gh ? { greenhouseIn: { label: 'Greenhouse', ...gh } } : {}),
+      });
+    }
+    // round 10: the whole world first: "All six jellies" heads the Views list (and is the first view on load)
+    if (VIEWS.all) for (const k of Object.keys(VIEWS)) if (k !== 'all') { const v = VIEWS[k]; delete VIEWS[k]; VIEWS[k] = v; }
   }
 
   const post = new Post(renderer, scene, camera);
@@ -236,14 +256,14 @@ async function start() {
   // round 8: the jellies you're not in show under half their tentacles (they're 350+ m away; it keeps the busiest
   // views under the triangle budget)
   let tentF = 1;
-  const applyTentacles = () => { for (const j of jellies) j.setTentacleFraction(j === active ? tentF : tentF * 0.45); };
+  const applyTentacles = () => { for (const j of jellies) j.setTentacleFraction(j === active ? tentF : tentF * 0.3); }; // round 10: 30% on the jellies you're not in (six now)
   const jellyfish = { setTentacleFraction: (f) => { tentF = f; backdrop.setTentacleFraction(f); applyTentacles(); } };
   const qctx = { renderer, post, sun, jellyfish, clouds };
   const adaptive = new AdaptiveResolution(renderer, post);
   adaptive.enabled = !SHOT && !Q.has('fixedres');
   const setQuality = (k) => { quality = k; adaptive.setLevel(applyQuality(k, qctx)); };
   setQuality(quality);
-  controls.setView(Q.get('view') || 'front', true);
+  controls.setView(Q.get('view') || (VIEWS.all ? 'all' : 'front'), true);
 
   /* ---------------- UI */
   const ui = document.getElementById('ui');
@@ -332,7 +352,8 @@ async function start() {
     const hidden = []; obj.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
     const prev = renderer.getRenderTarget(); renderer.setRenderTarget(post.enabled ? post.composer.inputBuffer : null);
     let p; try { p = compileEach(obj); } finally { renderer.setRenderTarget(prev); for (const o of hidden) o.visible = false; }
-    p.then(() => requestAnimationFrame(() => { try { warmRender(obj); } finally { warming = false; } }));
+    ev('warmRoom:compile ' + obj.name);
+    p.then(() => requestAnimationFrame(() => { ev('warmRender ' + obj.name); try { warmRender(obj); } finally { warming = false; } }));
   };
   // Only the room is drawn: it and the lights go on a spare layer that the camera and the sun's shadow camera
   // look at for this one draw (so the light setup, and so the shader variants, match the real frames).
@@ -372,12 +393,13 @@ async function start() {
   // and plain, shadow-receiving or not), compiled once at load behind the loading screen. Each of these used to cost
   // a 0.2-0.4 s frame the first time it appeared, at a tunnel's midpoint, even with the background compile
   const warmProxies = () => {
-    const L = libMaterials(), P = playMaterials(), mats = new Set([...Object.values(L), poolMaterial(), P.shell, P.net, P.slide, bazaarMaterials().lantern, kitMaterials().fire].filter((m) => m && m.isMaterial));
+    const L = libMaterials(), P = playMaterials(), mats = new Set([...Object.values(L), poolMaterial(), P.shell, P.net, P.slide, bazaarMaterials().lantern, kitMaterials().fire, ...Object.values(gardenMaterials())].filter((m) => m && m.isMaterial));
     const geo = new THREE.BoxGeometry(0.01, 0.01, 0.01); geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(1), 3));
     const root = new THREE.Group(); root.position.copy(camera.position);
     for (const m of mats) for (const rs of [true, false]) {
       const a = new THREE.Mesh(geo, m); a.receiveShadow = rs; root.add(a);
       const bm = new THREE.BatchedMesh(1, 64, 64, m); bm.addInstance(bm.addGeometry(geo)); bm.receiveShadow = rs; root.add(bm);
+      const im = new THREE.InstancedMesh(geo, m, 1); im.receiveShadow = rs; root.add(im); // round 10: the garden's sprouts and bulbs are instanced
     }
     scene.add(root);
     const lit = []; for (const l of lightsAll) for (let q = l; q; q = q.parent) if (!q.visible) { lit.push(q); q.visible = true; }
@@ -406,7 +428,10 @@ async function start() {
     controls.update(dt, t);
     // which jellyfish are you in? (swap towns when it changes; inside a tunnel, at the midpoint)
     const want = pickJelly(camera.position);
-    if (want && want !== active) setActiveJelly(want);
+    if (want && want !== active) { ev('setActive ' + want.cfg.id); setActiveJelly(want); }
+    // round 10: the haze thins as you pull back from the jelly you're in (walking views keep their depth;
+    // the all-six view no longer washes the far jellies out)
+    { const d = camera.position.distanceTo(active.group.position); scene.fog.density = 0.0006 - 0.00034 * Math.min(1, Math.max(0, (d - 120) / 600)); }
     for (const tn of tunnels) { tn.setFar(active !== tn.from && active !== tn.to); tn.update(t, dt, camera.position); }
     // round 8: walking a tunnel toward the active jellyfish? then its rooms by the arrival door are built ahead
     // (in slices) and every shader of its town is compiled before you step off the jetty
@@ -426,7 +451,7 @@ async function start() {
     let inside = false;
     for (const j of jellies) {
       const r = j.update(t, dt, camera, controls.mode === 'walk', j === active ? arrival : null);
-      if (r.shadowsDirty) renderer.shadowMap.needsUpdate = true; // a door moved or a building changed detail
+      if (r.shadowsDirty) { renderer.shadowMap.needsUpdate = true; ev('shadowsDirty ' + j.cfg.id); } // a door moved or a building changed detail
       inside ||= r.inside;
     }
     // indoors: skip the far jellyfish's tentacles and towns
@@ -434,6 +459,7 @@ async function start() {
     sky.update(t, camera); clouds.update(t, camera); backdrop.update(t);
     chitinShared.time.value = t;
     renderer.info.reset();
+    ev('render');
     post.render(dt);
     // ?sync (benchmarks): wait for the GPU to finish the frame so frame times are honest
     if (SYNC) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, syncPx);

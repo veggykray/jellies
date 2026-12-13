@@ -394,6 +394,14 @@ const THEMES = {
   clothhouse: { wall: [W('bolts', 3), W('basket', 2.5), W('sacks', 1.5), W('stool', 1)], floor: [GOODS_TABLE], decor: ['tapestry', 'skein', 'tapestry'], hang: 'cloth', garland: true, goods: 'goods' },
   curios: { wall: [W('chests', 2.5), W('jars', 2), W('fungi', 1.5), W('toys', 1), W('scrolls', 1)], floor: [GOODS_TABLE], decor: ['tapestry', 'shelf', 'plaque', 'herbs'], hang: 'pods', garland: true, goods: 'curios' },
   porters: { wall: [W('sacks', 3), W('chests', 2), W('rope', 2), W('basket', 1), W('water', 1)], floor: [SEATING], decor: ['plaque', 'herbs'], hang: 'herbs', garland: false, goods: 'pots' },
+  // round 10: the Hatchery Garden
+  hatchnursery: { wall: [W('cushions', 2), W('basket', 2), W('nest', 2), W('jars', 1), W('water', 1)], floor: [NESTS], decor: ['plaque', 'herbs', 'shelf'], hang: 'pods', garland: true, goods: 'pods' },
+  greenhouse: { wall: [W('fungi', 3), W('basket', 2), W('jars', 1.5), W('water', 1.5), W('tools', 1)], floor: [GARDEN], decor: ['herbs', 'shelf', 'herbs'], hang: 'herbs', garland: true, goods: 'pods' },
+  keeper: { wall: [W('scrolls', 2), W('jars', 2), W('fungi', 1), W('basket', 1), W('cushions', 1), W('chest', 1)], floor: [READING, SEATING], decor: ['tapestry', 'plaque', 'herbs', 'shelf'], hang: 'herbs', garland: false, goods: 'jars' },
+  seedvault: { wall: [W('chests', 3), W('jars', 2), W('sacks', 2), W('scrolls', 1)], floor: [CHART], decor: ['plaque', 'shelf'], hang: 'pods', garland: false, goods: 'jars' },
+  pottingshed: { wall: [W('tools', 3), W('sacks', 2.5), W('basket', 2), W('fungi', 1.5), W('water', 1)], floor: [GARDEN], decor: ['herbs', 'shelf'], hang: 'herbs', garland: false, goods: 'pots' },
+  sporelab: { wall: [W('jars', 3), W('fungi', 2.5), W('scrolls', 1), W('chests', 1)], floor: [CHART, GARDEN], decor: ['shelf', 'plaque', 'herbs'], hang: 'pods', garland: false, goods: 'jars' },
+  roost: { wall: [W('nest', 3), W('basket', 2), W('sacks', 1.5), W('ribs', 1), W('water', 1)], floor: [NESTS], decor: ['herbs', 'plaque'], hang: 'pods', garland: false, goods: 'pods' },
   council: { wall: [W('scrolls', 2), W('jars', 1.5), W('chests', 1.5), W('water', 1), W('cushions', 1), W('fungi', 1)], floor: [READING], decor: ['tapestry', 'plaque', 'tapestry', 'shelf'], hang: 'cloth', garland: true, goods: 'curios' },
 };
 

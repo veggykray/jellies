@@ -165,7 +165,7 @@ export function buildTunnel(fromDoor, toDoor, { seed = 61, colorA, colorB, emiss
   mg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   mg.setIndex(midx); mg.computeVertexNormals();
   // round 9: a far version of the skin (every other ring point and row, a quarter of the triangles) for when you're
-  // in neither of this tunnel's jellyfish; the shell, petals and tendrils stay as they are
+  // in neither of this tunnel's jellyfish; (round 10) the tendrils underneath are hidden then too (sub-pixel at 400 m+)
   const fidx = []; for (let j = 0; j < rows; j += 2) for (let i = 0; i < ringN; i += 2) { const j2 = Math.min(rows, j + 2), a = j * (ringN + 1) + i, b = j2 * (ringN + 1) + i; fidx.push(a, b, a + 2, b, b + 2, a + 2); }
   const idxNear = mg.index, idxFar = new THREE.Uint32BufferAttribute(fidx, 1);
   let isFar = false;
@@ -178,7 +178,10 @@ export function buildTunnel(fromDoor, toDoor, { seed = 61, colorA, colorB, emiss
 
   /* ---------------- the shell: hoops, glowing edge beads, both jetties, both iris frames (one mesh) */
   const shell = []; // geometries with position/normal/uv + aTun + aGlow
-  const put = (g, uFn, hFn, glow = 0) => { setAttr(g, 'aTun', 2, (v, i) => [uFn(v, i), hFn(v, i)]); setAttr(g, 'aGlow', 1, () => glow); shell.push(g); };
+  // round 10: pieces marked nearOnly (every other middle hoop, the floor beads, the jetties) are merged last, so the far
+  // version of the shell is just a shorter draw range
+  const shellFar = [];
+  const put = (g, uFn, hFn, glow = 0, nearOnly = false) => { setAttr(g, 'aTun', 2, (v, i) => [uFn(v, i), hFn(v, i)]); setAttr(g, 'aGlow', 1, () => glow); (nearOnly ? shellFar : shell).push(g); };
   const nHoop = Math.round(L / HOOP);
   for (let k = 0; k <= nHoop; k++) {
     const u = k / nHoop, { p, side, up } = frameAt(u), pts = [];
@@ -189,14 +192,14 @@ export function buildTunnel(fromDoor, toDoor, { seed = 61, colorA, colorB, emiss
       pts.push(p.clone().addScaledVector(side, x).addScaledVector(up, yy));
     }
     const end = k === 0 || k === nHoop;
-    put(tube(pts, end ? 0.2 : 0.05 + 0.02 * (k % 2), end ? 36 : 18, end ? 6 : 3, true), () => u, (v) => (v.clone().sub(p).dot(up)) / (TR + CY));
+    put(tube(pts, end ? 0.2 : 0.05 + 0.02 * (k % 2), end ? 36 : 18, end ? 6 : 3, true), () => u, (v) => (v.clone().sub(p).dot(up)) / (TR + CY), 0, !end && k % 2 === 1);
   }
   // soft glowing beads along both floor edges (where you walk)
   const beadG = new THREE.OctahedronGeometry(0.075, 0); beadG.scale(1, 0.7, 1);
   const nBead = Math.round(L / 3.0);
   for (const sd of [-1, 1]) for (let k = 1; k < nBead; k++) {
     const u = k / nBead, { p, side, up } = frameAt(u), q = p.clone().addScaledVector(side, sd * (HW - 0.1)).addScaledVector(up, 0.03);
-    const g = beadG.clone(); g.translate(q.x, q.y, q.z); put(g, () => u, () => 0, 1);
+    const g = beadG.clone(); g.translate(q.x, q.y, q.z); put(g, () => u, () => 0, 1, true);
   }
   // jetties inside the bells: shell ramps (nacre, like the hoops) from the floor up to the doorway
   for (const J of [jA, jB]) {
@@ -206,12 +209,12 @@ export function buildTunnel(fromDoor, toDoor, { seed = 61, colorA, colorB, emiss
     const n = J.length - 1, uEnd = J === jA ? 0 : 1;
     const grid = (nu, nv, f, flip) => { const g = new THREE.BufferGeometry(), pos = [], uv = [], idx = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const q = f(i / nu, j / nv); pos.push(q.x, q.y, q.z); uv.push(i / nu * 2, j / nv * n / 4); } for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + nu + 1; if (flip) idx.push(a, a + 1, b, b, a + 1, b + 1); else idx.push(a, b, a + 1, b, b + 1, a + 1); } g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g; };
     // the deck: slightly domed across, like the top of a shell
-    put(grid(6, n, (a, v) => { const { p, side } = fr(Math.round(v * n)); const x = (a - 0.5) * 2; return p.clone().addScaledVector(side, x * JETTY_HW).add(new THREE.Vector3(0, 0.03 + 0.05 * (1 - x * x), 0)); }, true), () => uEnd, () => 0);
+    put(grid(6, n, (a, v) => { const { p, side } = fr(Math.round(v * n)); const x = (a - 0.5) * 2; return p.clone().addScaledVector(side, x * JETTY_HW).add(new THREE.Vector3(0, 0.03 + 0.05 * (1 - x * x), 0)); }, true), () => uEnd, () => 0, 0, true);
     for (const sd of [-1, 1]) {
-      put(grid(1, n, (a, v) => { const { p, side } = fr(Math.round(v * n)); const q = p.clone().addScaledVector(side, sd * JETTY_HW * 1.02); if (a > 0.5) q.y = floorUnder(q); return q; }, sd > 0), () => uEnd, () => 0);
+      put(grid(1, n, (a, v) => { const { p, side } = fr(Math.round(v * n)); const q = p.clone().addScaledVector(side, sd * JETTY_HW * 1.02); if (a > 0.5) q.y = floorUnder(q); return q; }, sd > 0), () => uEnd, () => 0, 0, true);
       const edge = []; for (let i = 0; i <= n; i++) { const { p, side } = fr(i); edge.push(p.clone().addScaledVector(side, sd * JETTY_HW).add(new THREE.Vector3(0, 0.03, 0))); }
-      put(tube(edge, 0.09, n * 2, 6), () => uEnd, () => 0);
-      for (let i = 2; i < n; i += 3) { const { p, side } = fr(i), q = p.clone().addScaledVector(side, sd * (JETTY_HW - 0.15)).add(new THREE.Vector3(0, 0.09, 0)); const g = beadG.clone(); g.translate(q.x, q.y, q.z); put(g, () => uEnd, () => 0, 1); }
+      put(tube(edge, 0.09, n * 2, 6), () => uEnd, () => 0, 0, true);
+      for (let i = 2; i < n; i += 3) { const { p, side } = fr(i), q = p.clone().addScaledVector(side, sd * (JETTY_HW - 0.15)).add(new THREE.Vector3(0, 0.09, 0)); const g = beadG.clone(); g.translate(q.x, q.y, q.z); put(g, () => uEnd, () => 0, 1, true); }
     }
   }
 
@@ -258,7 +261,8 @@ export function buildTunnel(fromDoor, toDoor, { seed = 61, colorA, colorB, emiss
   });
 
   // merge the shell into one mesh
-  const keep = shell.map((g) => {
+  const nFarKeep = shell.length;
+  const keep = [...shell, ...shellFar].map((g) => {
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'aTun', 'aGlow'].includes(k)) g.deleteAttribute(k);
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     if (!g.attributes.normal) g.computeVertexNormals();
@@ -267,6 +271,7 @@ export function buildTunnel(fromDoor, toDoor, { seed = 61, colorA, colorB, emiss
   const glowCol = new THREE.Color(0.25, 0.95, 0.85).multiplyScalar(GLOW.lamp * 0.85); // = glowTeal (round 5 levels)
   const shellMesh = new THREE.Mesh(mergeGeometries(keep, false), swaying(M.nacre, 'tunnelShell', U, glowCol));
   shellMesh.name = 'tunnelShell'; shellMesh.receiveShadow = true; shellMesh.frustumCulled = false;
+  const farCount = keep.slice(0, nFarKeep).reduce((a, g) => a + g.attributes.position.count, 0);
   group.add(shellMesh);
 
   /* ---------------- tendrils hanging underneath (they ride the tube's sway too) */
@@ -340,7 +345,7 @@ export function buildTunnel(fromDoor, toDoor, { seed = 61, colorA, colorB, emiss
     },
     /** returns true while a door is moving */
     /** round 9: far = you're in neither end jellyfish (swaps the skin to its coarse index) */
-    setFar(far) { if (far === isFar) return; isFar = far; mg.setIndex(far ? idxFar : idxNear); },
+    setFar(far) { if (far === isFar) return; isFar = far; mg.setIndex(far ? idxFar : idxNear); tend.visible = !far; shellMesh.geometry.setDrawRange(0, far ? farCount : Infinity); },
     update(t, dt, cam) {
       let moving = false;
       for (const dr of doors) {
