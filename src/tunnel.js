@@ -30,18 +30,24 @@ const WALK = HW - 0.45;          // how far from the middle you can walk
 const JETTY_HW = 1.35, JETTY_WALK = 1.05;
 const OPEN_DIST = 7;             // metres: the iris opens when you're this close
 const W_SIDE = 0.42, W_BOB = 0.31; // sway speeds (rad/s): a sideways swing every ~15 s, a bob every ~20 s
+// round 11: the share of the ends' bob taken out at the middle of the span (the middle already sways; together they
+// stay under ~0.2 m/s^2 for a walker, see shots/round11/motion-table.txt)
+export const END_MID = 0.5;
 
 /* ------------------------------------------------------------------ sway shader (shared by every part) */
 // aTun = (u: 0..1 along the tube between the doorways, hh: 0 at the floor .. 1 at the top)
-// U = { uTunSide (vec3, the tunnel's sideways direction), uTunAmp (vec4: side metres, bob metres, side waves, bob waves) }
+// U = { uTunSide (vec3, the tunnel's sideways direction), uTunAmp (vec4: side metres, bob metres, side waves, bob waves),
+//       uTunEnds (vec2, round 11: how far each end's jellyfish has bobbed: the whole tube follows, blended smoothly
+//       along its length, so each end, its jetty and its iris frame stay pinned to their doorway) }
 const SWAY_GLSL = /* glsl */`
   { float u = clamp(aTun.x, 0.0, 1.0), env = sin(3.14159 * u), hh = aTun.y;
+    transformed.y += mix(uTunEnds.x, uTunEnds.y, u * u * (3.0 - 2.0 * u)) * (1.0 - ${END_MID.toFixed(3)} * env);
     transformed += uTunSide * env * (uTunAmp.x * sin(uTime * ${W_SIDE.toFixed(3)} + u * uTunAmp.z) + 0.1 * hh * sin(uTime * 0.9 + u * uTunAmp.z * 3.0));
     transformed.y += env * (uTunAmp.y * sin(uTime * ${W_BOB.toFixed(3)} + u * uTunAmp.w) + 0.05 * hh * sin(uTime * 0.8 - u * 60.0)); }`;
 function swayPatch(sh, U, { declareTime = true, glow = null } = {}) {
-  sh.uniforms.uTime = jellyTime; sh.uniforms.uTunSide = U.uTunSide; sh.uniforms.uTunAmp = U.uTunAmp;
+  sh.uniforms.uTime = jellyTime; sh.uniforms.uTunSide = U.uTunSide; sh.uniforms.uTunAmp = U.uTunAmp; sh.uniforms.uTunEnds = U.uTunEnds;
   sh.vertexShader = sh.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute vec2 aTun; uniform vec3 uTunSide; uniform vec4 uTunAmp;' + (declareTime ? '\nuniform float uTime;' : '') + (glow ? '\nattribute float aGlow; varying float vGlow;' : ''))
+    .replace('#include <common>', '#include <common>\nattribute vec2 aTun; uniform vec3 uTunSide; uniform vec4 uTunAmp; uniform vec2 uTunEnds;' + (declareTime ? '\nuniform float uTime;' : '') + (glow ? '\nattribute float aGlow; varying float vGlow;' : ''))
     .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SWAY_GLSL + (glow ? '\nvGlow = aGlow;' : ''));
   if (glow) {
     sh.uniforms.uGlowCol = { value: glow };
@@ -125,7 +131,11 @@ export function buildTunnel(fromDoor, toDoor, { seed = 61, colorA, colorB, emiss
 
   // sway: this tunnel's own uniforms (several tunnels share the shader program, not the values)
   const kSide = TAU * (0.9 + R() * 0.5), kBob = TAU * (0.6 + R() * 0.3);
-  const U = { uTunSide: { value: sideH.clone() }, uTunAmp: { value: new THREE.Vector4(swayX, swayY, kSide, kBob) } };
+  const U = { uTunSide: { value: sideH.clone() }, uTunAmp: { value: new THREE.Vector4(swayX, swayY, kSide, kBob) }, uTunEnds: { value: new THREE.Vector2(0, 0) } };
+  const ends = U.uTunEnds.value;
+  /** round 11: the CPU twin of the end blend: vertical offset of the route at s (jetties ride their jelly rigidly) */
+  const smooth01 = (u) => u * u * (3 - 2 * u);
+  const endOff = (sR) => { if (sR <= sA) return ends.x; if (sR >= sB) return ends.y; const u = tubeU(sR); return lerp(ends.x, ends.y, smooth01(u)) * (1 - END_MID * Math.sin(Math.PI * u)); };
   /** the CPU twin of SWAY_GLSL at floor level (hh = 0): sideways metres and vertical metres at tube u */
   const swayAt = (u, t) => { u = clamp(u, 0, 1); const env = Math.sin(Math.PI * u); return { side: swayX * env * Math.sin(t * W_SIDE + u * kSide), y: swayY * env * Math.sin(t * W_BOB + u * kBob) }; };
 
@@ -241,6 +251,7 @@ export function buildTunnel(fromDoor, toDoor, { seed = 61, colorA, colorB, emiss
       put(tube([p, p.clone().addScaledVector(dirO, 0.35), p.clone().addScaledVector(dirO, 0.7)], 0.08, 6, 5, false, (q) => Math.max(0.05, 1 - q)), () => uEnd, () => 0);
     }
     const basis = new THREE.Matrix4().makeBasis(f.side, f.up, out).setPosition(ctr);
+    const off = () => (i === 0 ? ends.x : ends.y); // round 11: this end's jelly has bobbed this far
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), axis = new THREE.Vector3(0, 0, 1);
     const place = (open) => {
       for (let k = 0; k < nP; k++) {
@@ -254,10 +265,16 @@ export function buildTunnel(fromDoor, toDoor, { seed = 61, colorA, colorB, emiss
         petals.setMatrixAt(i * nP + k, basis.clone().multiply(m4));
       }
       petals.instanceMatrix.needsUpdate = true;
+      placedOff = off();
     };
+    let placedOff = 0;
+    basis.setPosition(ctr.x, ctr.y, ctr.z);
     place(0);
     D.jelly.jelly.setHole(D.holeIndex, D.hole, TR + 0.45); // cut the doorway through the bell
-    return { D, ctr, open: 0, target: 0, place, s: i === 0 ? sA : sB };
+    const dr = { D, ctr, open: 0, target: 0, s: i === 0 ? sA : sB, off,
+      place(o) { basis.setPosition(ctr.x, ctr.y + off(), ctr.z); place(o); },
+      get stale() { return Math.abs(off() - placedOff) > 0.002; } };
+    return dr;
   });
 
   // merge the shell into one mesh
@@ -286,8 +303,8 @@ export function buildTunnel(fromDoor, toDoor, { seed = 61, colorA, colorB, emiss
     for (let i = 0; i < n; i++) { a[i * 2] = anchorU[Math.floor(i / per)]; a[i * 2 + 1] = 0; }
     tend.geometry.setAttribute('aTun', new THREE.BufferAttribute(a, 2));
     const mt = tend.material;
-    mt.uniforms.uTunSide = U.uTunSide; mt.uniforms.uTunAmp = U.uTunAmp;
-    mt.vertexShader = mt.vertexShader.replace('uniform float uTime;', 'uniform float uTime; attribute vec2 aTun; uniform vec3 uTunSide; uniform vec4 uTunAmp;')
+    mt.uniforms.uTunSide = U.uTunSide; mt.uniforms.uTunAmp = U.uTunAmp; mt.uniforms.uTunEnds = U.uTunEnds;
+    mt.vertexShader = mt.vertexShader.replace('uniform float uTime;', 'uniform float uTime; attribute vec2 aTun; uniform vec3 uTunSide; uniform vec4 uTunAmp; uniform vec2 uTunEnds;')
       .replace('vec3 p = position;', 'vec3 transformed = position;\n' + SWAY_GLSL + '\nvec3 p = transformed;');
   }
   group.add(tend);
@@ -315,12 +332,12 @@ export function buildTunnel(fromDoor, toDoor, { seed = 61, colorA, colorB, emiss
     const n = nearest(x, z);
     const w = n.s > sA && n.s < sB ? WALK : JETTY_WALK;
     if (n.d > w || n.s <= 0.0005 || n.s >= 0.9995) return null;
-    return n.y;
+    return n.y + endOff(n.s);
   };
   const blocked = (x, z, g) => {
     for (const dr of doors) {
       if (dr.open > 0.75) continue;
-      if (Math.hypot(x - dr.ctr.x, z - dr.ctr.z) < 1.0 + TR && Math.abs(g - dr.D.door.y) < 1.5) {
+      if (Math.hypot(x - dr.ctr.x, z - dr.ctr.z) < 1.0 + TR && Math.abs(g - dr.D.door.y - dr.off()) < 1.5) {
         const n = nearest(x, z); if (Math.abs(n.s - dr.s) * total < 0.55) return true;
       }
     }
@@ -339,17 +356,22 @@ export function buildTunnel(fromDoor, toDoor, { seed = 61, colorA, colorB, emiss
     rideAt(x, z, footY, t) {
       if (x < bb.min.x || x > bb.max.x || z < bb.min.z || z > bb.max.z) return null;
       const n = nearest(x, z);
-      if (n.d > HW + 0.3 || n.s <= sA || n.s >= sB || Math.abs(footY - n.y) > 2) return null;
+      if (n.d > HW + 0.3 || n.s <= sA || n.s >= sB || Math.abs(footY - n.y - endOff(n.s)) > 2) return null;
       const w = swayAt(tubeU(n.s), t);
       return _ride.copy(sideH).multiplyScalar(w.side).setY(w.y);
     },
     /** returns true while a door is moving */
     /** round 9: far = you're in neither end jellyfish (swaps the skin to its coarse index) */
     setFar(far) { if (far === isFar) return; isFar = far; mg.setIndex(far ? idxFar : idxNear); tend.visible = !far; shellMesh.geometry.setDrawRange(0, far ? farCount : Infinity); },
+    /** round 11: how far each end's jellyfish has bobbed (metres); the tube, jetties, frames and petals follow */
+    setEnds(a, b) { ends.set(a, b); },
+    get ends() { return ends; },
     update(t, dt, cam) {
       let moving = false;
       for (const dr of doors) {
-        dr.target = cam.distanceTo(dr.ctr) < OPEN_DIST ? 1 : 0;
+        const dy = cam.y - dr.ctr.y - dr.off();
+        dr.target = Math.hypot(cam.x - dr.ctr.x, dy, cam.z - dr.ctr.z) < OPEN_DIST ? 1 : 0;
+        if (dr.stale && Math.abs(dr.target - dr.open) <= 1e-3) dr.place(dr.open); // follow the bob
         if (Math.abs(dr.target - dr.open) > 1e-3) {
           dr.open += (dr.target - dr.open) * (1 - Math.exp(-dt * 3.5));
           if (Math.abs(dr.target - dr.open) < 1e-3) dr.open = dr.target;

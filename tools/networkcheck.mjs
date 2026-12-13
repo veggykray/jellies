@@ -36,10 +36,10 @@ if (!graphOnly) {
   for (const [i, t] of G.tunnels.entries()) for (const back of [false, true]) {
     const args = ['tools/tunnelwalk.mjs', `${out}/walk`, String(i + 1), ...(back ? ['back'] : [])];
     const res = execFileSync('node', args, { encoding: 'utf8', maxBuffer: 1 << 24 });
-    const m = res.match(/walk time .*?ended in jelly (\d+).*?worst frame (\d+) ms/);
+    const m = res.match(/walk time .*?ended in jelly (\d+).*?worst frame (\d+) ms/), e = res.match(/largest eye-height step ([\d.]+) m in one frame \(fastest ([\d.]+) m\/s\)/);
     const want = (back ? t.from : t.to) + 1, got = m ? +m[1] : -1;
     ok &&= got === want;
-    say(`  walk ${t.name} ${back ? 'back' : 'there'}: ended in jelly ${got} (want ${want}) ${got === want ? 'OK' : 'FAIL'}${m ? `, worst frame ${m[2]} ms` : ''}`);
+    say(`  walk ${t.name} ${back ? 'back' : 'there'}: ended in jelly ${got} (want ${want}) ${got === want ? 'OK' : 'FAIL'}${m ? `, worst frame ${m[2]} ms` : ''}${e ? `, largest eye step ${e[1]} m (${e[2]} m/s)` : ''}`);
   }
 }
 say(ok ? 'NETWORK OK' : 'NETWORK PROBLEM');

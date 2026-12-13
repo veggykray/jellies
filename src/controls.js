@@ -166,6 +166,13 @@ export class Controls {
       return;
     }
     // walking
+    // round 11: the ground under you moves (the jelly bobs, a tunnel flexes with it): ride it. A small change since
+    // last frame is the floor carrying you, so the eye moves with it exactly (no lag, no head-bob); real steps (kerbs,
+    // stairs, > 4 cm) still ease in below.
+    {
+      const g = this.nav.groundAt(this.pos.x, this.pos.z, this.footY + 0.05), d = g - this.footY;
+      if (Math.abs(d) < 0.04) { this.footY = g; this.eyeY += d; }
+    }
     const run = k.has('shift') ? 2.0 : 1;
     if (fw || st) {
       const sp = 3.0 * run * dt, l = Math.hypot(fw, st);

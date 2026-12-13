@@ -42,6 +42,9 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
   const group = new THREE.Group(); group.name = 'jelly:' + cfg.id;
   group.position.set(...cfg.position);
   const pos = group.position;
+  // round 11: the whole jelly bobs (group.position.y = restY + bob). Everything that asks where the ground, a door, a
+  // room or a spawn is reads pos live (toWorld, blockWorld, camLocal below), so it all moves together for free.
+  const restY = pos.y;
 
   status('Growing the jellyfish…'); await frame();
   const jelly = makeTownJelly(cfg.theme, { name: 'townJelly:' + cfg.id, seed: cfg.seed });
@@ -157,6 +160,16 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
     get district() { return district; }, get streets() { return streets; }, get play() { return play; },
     get active() { return active; }, get townReady() { return !!streets && (!piece || !!play); },
     setTentacleFraction: (f) => jelly.setTentacleFraction(f),
+    restY,
+    /** round 11: move the whole jelly to its bob height and pass the pulse to its shaders (first thing each frame).
+     *  m = { bob, bobVel, pulse, pulseLag } from src/motion.js */
+    animate(m) {
+      pos.y = restY + m.bob;
+      jelly.setMotion(m.pulse, m.pulseLag, m.bobVel);
+      // the two real interior lights live in jelly 1's group; a room here borrows them at (its anchor + this jelly's
+      // offset from jelly 1), and that offset changes as the two bob out of step
+      if (offset && origin) { offset.copy(pos).sub(origin); if (interiors.active && !interiors.active.hero) interiors.placeLights(); }
+    },
     /** round 8: every material of the full town and of the rooms built so far, made visible for one compile
      *  pass (hidden things are skipped by renderer.compile), so their shaders are ready before you arrive */
     warmShaders(renderer, camera, scene, target = null) {

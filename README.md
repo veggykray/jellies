@@ -24,11 +24,48 @@ There are three camera modes. Press **F** (or **Tab**) to go to the next one, or
 | **Walk** | W A S D to move · Shift to run · click to look with the mouse (Esc frees it) or drag to look · arrow keys turn. On a tunnel floor you ride the sway with it. |
 | **Views** panel | All six jellies (the opening view), Front, Roof, Doorway, Interior, Bridge, Jellyfish, Town, Streets, Ramp, Above, Wide, Below, Both jellies, Four jellies, Tunnel, In the tunnel, Tunnel 2, In tunnel 2, Tunnel 3, In tunnel 3, Tunnel 4, In tunnel 4, Tunnel 5, In tunnel 5, Tunnel 6, In tunnel 6, Plaza, Assembly hall, Assembly Bell, Temple plaza, Spiral Temple (inside), Temple altar, Temple (outside), Playground plaza, Great Play Frame (climbing), Playground (outside), Ball-Pit Hall, Bazaar square, Market lane, Bazaar (outside), Tea & Food Hall, Growing Court, Hatchery (outside), Nursery Dome, Greenhouse |
 | **Jellyfish** panel, or keys **1**–**6** | jump to the Chitin Quarter (1), the Assembly Bell (2), the Temple of the Tide (3), the Playground Bell (4), the Drift Bazaar (5) or the Hatchery Garden (6). Key 3 drops you at the head of the causeway, facing the temple; key 4 on the Playground plaza, facing the Great Play Frame; key 5 under the Grand Awning, facing the food court; key 6 in the Growing Court, facing the Nursery Dome. |
+| **M**, or the **Reduce motion** button | calms the movement: the jellies stop bobbing and the bells breathe a quarter as much, more slowly (eases over about a second; remembered next time; starts on if your computer is set to reduce motion) |
 | **P** | the stats overlay |
 
 When walking, the front door swings open as you approach it. You can go up the steps, into the house, and through the arch into the sleeping pod. You can also cross the bridge to the round platform. Walls, furniture and the shell balustrades stop you, so you can't walk off the edge.
 
 **Down to the town:** there's a gap in the balustrade on the left of the platform (looking from the house's front). A ramp with coral railings spirals from there down to the jellyfish floor. Down there a ring street runs round under the platform, with winding paved paths, glowing kerbs and lamps leading to each of the twelve buildings. Walk up the steps and the door swings open; every building has a furnished interior, and the towers have a spiral stair up to an upper floor. (A walkability check, `node tools/navcheck.mjs`, confirms that every door and every tower's upper floor can be reached on foot from the platform.)
+
+## Organic movement (round 11)
+
+The six jellyfish now feel alive:
+
+- **The bells breathe.** Each bell slowly contracts and relaxes like a swimming jellyfish: a quicker squeeze, then
+  a slower release. The walls draw in by about 1.3–1.8 m and the crown lifts a little. Stand in a town and look up
+  to see the ceiling breathe. The floor, the streets and every building never move with it. Nor do the tunnel
+  doorways, because the movement fades to nothing round each door. The glowing canals on the bell move with the skin.
+  The tentacles answer a moment later, drawing in and lifting slightly.
+- **The whole jelly bobs.** Each jellyfish rises and falls gently, by up to about 0.9 m either way, on a slow
+  rhythm of its own. Everything in it moves together: bell, town, rooms, furniture and the room lights. If you
+  walk, you ride it smoothly: no head-bob, no sliding, no lag. Its tentacles trail behind as it rises.
+- **The tunnels flex.** A tunnel's two ends stay fixed to their doorways. Because the two jellies bob out of step,
+  the tube bends gently between them, on top of the sway it already had. Walking through, you ride both.
+- **Far away too.** The other jellies and the four backdrop jellies breathe out of step with each other, so from
+  Orbit the whole sky is gently moving.
+
+| Jellyfish | breath (one squeeze and release) | bob (slow up and down) |
+|---|---|---|
+| 1 The Chitin Quarter | 7.0 s | 0.60 m every 13 s, plus 0.25 m every 19 s |
+| 2 The Assembly Bell | 8.5 s | 0.50 m every 11 s, plus 0.25 m every 21 s |
+| 3 The Temple of the Tide | 9.5 s | 0.70 m every 14 s, plus 0.20 m every 23 s |
+| 4 The Playground Bell | 6.0 s (the liveliest) | 0.38 m every 9.5 s, plus 0.20 m every 17 s |
+| 5 The Drift Bazaar | 7.5 s | 0.55 m every 12 s, plus 0.25 m every 20 s |
+| 6 The Hatchery Garden | 8.0 s | 0.60 m every 12.5 s, plus 0.20 m every 18 s |
+
+**Comfort:**
+- It is all slow: the fastest bob takes 9.5 s. The strongest push you'd feel standing in a jelly or a tunnel is under
+  0.2 m/s², about a fiftieth of gravity. The numbers are in `shots/round11/motion-table.txt`.
+- If any of it bothers you, press **M** (or click **Reduce motion**): the bob stops and the breathing becomes a quarter
+  as big and slower. The tunnels keep only their original gentle sway.
+
+How it works: the bells and tentacles move in their shaders, and each whole jelly is moved as one piece. Nothing is
+rebuilt while it moves. The sun's shadow map rides along with the jelly you're in, so shadows stay put. All of this
+is in `src/motion.js`.
 
 ## The whole world (round 10)
 
@@ -262,6 +299,7 @@ src/platform.js            paved island, ribbed bridge, round platform + shelter
 src/props.js               alien street props: sealed seed pods, tendril lamps, coral-rib balustrades, shell pots
 src/jellies.js             the list of jellyfish (the Chitin Quarter, the Assembly Bell, the Temple of the Tide, the
                            Playground Bell), their buildings, and the tunnels
+src/motion.js              round 11: every jelly's breathing and bobbing rhythm, the Reduce-motion setting
 src/garden.js              the Hatchery's Growing Court: mother tree, grow-beds (instanced sprouts and bulbs), spore pods and
                            motes, frond trees, terrace, hatchling flocks and perches, and its stand-in
 src/bazaar.js              the Drift Bazaar's market: the Grand Awning, the food court, the stall lanes (six stall kinds),

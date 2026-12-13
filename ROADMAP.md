@@ -113,6 +113,21 @@ The jellies make a ring: 1 - 2 - 3 - 5 - 6 - 4 - 1, every bell with exactly two 
   `jelly.js`: `play` for the Playground, `market` for the Bazaar): merged per shared material, all motion in one vertex-shader material, nothing
   moving casts shadows, nav surfaces returned for `registerNav`.
 
+## Organic movement (done, round 11: `src/motion.js`)
+
+- Every bell breathes, with its own rhythm (6–9.5 s), in the bell and canal shaders. The walls draw in, the crown
+  lifts, the floor and the doorways stay still, and the tentacles follow a beat late.
+- Every whole jelly bobs on its root group (two slow sines, 0.5–0.9 m). Walking, rooms, lights, doors and spawns all
+  read the jelly's position live, so they follow for free.
+- The tunnels' ends follow their jellies' bobs: the shader and the walking floor use the same blend.
+- The sun's shadow camera rides the active jelly, so the map stays valid without redraws.
+- Reduce motion: key M or the button.
+- Not done, possible later:
+  - A very slight tilt (well under half a degree). It would need the walking world to tilt too, so the jelly is kept
+    level for now.
+  - A slow drift sideways.
+  - Fish or skyrays reacting to the pulse.
+
 ## Smaller next steps for the Chitin Quarter
 
 - More life on the floor: little skyrays perching on the rookery, moving lamp glows, a few residents (simple animated figures) later.

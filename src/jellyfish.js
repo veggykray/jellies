@@ -29,9 +29,24 @@ const lathe = (pts, s, segs) => new THREE.LatheGeometry(pts.map(([r, y]) => new 
 
 export const jellyTime = { value: 0 };
 
+// round 11: the bell pulse. uPulse = how far the bell is contracted (a fraction of its radius, already scaled by the
+// jelly's rhythm and the Reduce-motion setting); uPulseS = the jellyfish's scale (the weights are in scale-1 metres).
+// The walls draw in most from a little above the floor to two-thirds of the way up, less toward the crown, which
+// lifts a little; nothing moves at the floor (the rim, the town, the streets) and nothing moves round a doorway
+// (the weight fades to zero within ~3 hole radii, so a tunnel mouth never changes size or tears).
+const PULSE_DECL = 'uniform float uPulse; uniform float uPulseS; uniform vec4 uHoles[2];';
+const PULSE_GLSL = /* glsl */`
+  if (uPulse > 0.0) {
+    float yN = position.y / uPulseS;
+    float pw = smoothstep(-6.0, 6.0, yN) * (1.0 - 0.45 * smoothstep(24.0, 49.0, yN));
+    for (int i = 0; i < 2; i++) if (uHoles[i].w > 0.0) pw *= smoothstep(uHoles[i].w * 1.4, uHoles[i].w * 3.4, distance(position, uHoles[i].xyz));
+    transformed.xz *= 1.0 - uPulse * pw;
+    transformed.y += uPulse * 0.55 * smoothstep(6.0, 49.0, yN) * position.y;
+  }`;
+
 // holes: up to two round doorways cut through the membrane (tunnel entrances), as vec4(x, y, z, radius)
 // in the mesh's own space; radius 0 = no hole
-export function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, repeat = [18, 5], side = THREE.FrontSide, breath = 0.004, vein = 2.5, net = false, glow = 0, height = 49, holes = null, silver = 0, veinTint = null }) {
+export function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, repeat = [18, 5], side = THREE.FrontSide, breath = 0.004, vein = 2.5, net = false, glow = 0, height = 49, holes = null, silver = 0, veinTint = null, pulse = null }) {
   const tex = (net ? bellNetTexture(512) : membraneTexture(512)).clone(); tex.repeat.set(...repeat); tex.needsUpdate = true;
   const m = new THREE.MeshPhysicalMaterial({
     name: 'membrane', color, roughness: 0.08, metalness: 0, transparent: true, opacity, depthWrite: false, side,
@@ -42,9 +57,11 @@ export function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, 
     sh.uniforms.uTime = jellyTime; sh.uniforms.uBreath = { value: breath }; sh.uniforms.uFres = { value: fres }; sh.uniforms.uVein = { value: vein };
     sh.uniforms.uGlow = { value: glow }; sh.uniforms.uH = { value: height }; sh.uniforms.uSilver = { value: silver }; sh.uniforms.uVeinTint = { value: veinTint || new THREE.Color(0.78, 0.8, 0.95) };
     sh.uniforms.uHoles = m.userData.holes;
+    // round 11: the bell's pulse (0 for every other membrane: lappets, stalk, tunnels)
+    sh.uniforms.uPulse = pulse ? pulse.pulse : { value: 0 }; sh.uniforms.uPulseS = pulse ? pulse.scale : { value: 1 };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uBreath; varying float vH; varying float vAz; varying vec3 vLocal;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz *= 1.0 + uBreath * sin(uTime * 0.7 - position.y * 0.06);\nvH = position.y; vAz = atan(position.x, position.z); vLocal = position;');
+      .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uBreath; varying float vH; varying float vAz; varying vec3 vLocal;\n' + PULSE_DECL)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz *= 1.0 + uBreath * sin(uTime * 0.7 - position.y * 0.06);\n' + PULSE_GLSL + '\nvH = position.y; vAz = atan(position.x, position.z); vLocal = position;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uFres; uniform float uVein; uniform float uGlow; uniform float uH; uniform float uTime; uniform float uSilver; uniform vec3 uVeinTint; varying float vH; varying float vAz; varying vec3 vLocal; uniform vec4 uHoles[2];')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
@@ -74,20 +91,23 @@ export function membraneMaterial({ color, emissive, opacity = 0.07, fres = 0.5, 
   return m;
 }
 
-function tentacleMaterial(color, { additive = true, alpha = 0.5, sway = 1 } = {}) {
+function tentacleMaterial(color, { additive = true, alpha = 0.5, sway = 1, motion = null } = {}) {
   return new THREE.ShaderMaterial({
     name: 'tentacles', transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, fog: false,
-    uniforms: { uTime: jellyTime, uColor: { value: color }, uAlpha: { value: alpha }, uSway: { value: sway } },
+    uniforms: { uTime: jellyTime, uColor: { value: color }, uAlpha: { value: alpha }, uSway: { value: sway }, uPulseLag: motion ? motion.pulseLag : { value: 0 }, uBobVel: motion ? motion.bobVel : { value: 0 }, uTentS: motion ? motion.scale : { value: 1 } },
     vertexShader: /* glsl */`
       attribute float aT; attribute float aSeed; attribute float aLen;
-      uniform float uTime; uniform float uSway;
+      uniform float uTime; uniform float uSway; uniform float uPulseLag; uniform float uBobVel; uniform float uTentS;
       varying float vT; varying float vSeed; varying float vLen; varying float vDist; varying float vEdge;
       void main(){
         vec3 p = position;
         float s = pow(max(aT, 0.0), 1.35);
         p.x += (sin(uTime * 0.42 + aSeed * 6.28 + aT * 3.5) * aLen * 0.05 + sin(uTime * 1.1 + aSeed * 21.0 + aT * 11.0) * 0.5) * s * uSway;
         p.z += (cos(uTime * 0.35 + aSeed * 9.1 + aT * 2.8) * aLen * 0.05 + cos(uTime * 0.9 + aSeed * 13.0 + aT * 9.0) * 0.5) * s * uSway;
+        // round 11: a beat after the bell contracts the strands draw in and lift a touch; as the jelly rises they trail
+        p.xz *= 1.0 - 0.05 * uPulseLag * s;
+        p.y += (1.6 * uPulseLag * s - 1.4 * uBobVel * s) * uTentS;
         vT = aT; vSeed = aSeed; vLen = aLen;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         vDist = -mv.z;
@@ -206,10 +226,12 @@ export function makeJellyfish(o) {
   const s = o.scale ?? 1, segs = o.segs ?? 128, R = rng(o.seed ?? 1);
   const group = new THREE.Group(); group.name = o.name || 'jellyfish';
   const veil = new THREE.Group(); group.add(veil);
+  // round 11: this jellyfish's movement uniforms (shared by its bell, canals, tentacles and oral arms)
+  const MU = { pulse: { value: 0 }, pulseLag: { value: 0 }, bobVel: { value: 0 }, scale: { value: s } };
 
   // bell: two passes (inside faces first, then outside) so the glassy layers sort cleanly
   const bellGeo = lathe(BELL, s, segs);
-  const mk = (side) => membraneMaterial({ color: o.bellColor, emissive: o.bellEmissive, opacity: o.bellOpacity ?? 0.06, fres: o.fres ?? 0.5, side, breath: o.breath ?? 0.004, repeat: o.veinRepeat || [24, 4], net: o.net ?? false, glow: o.glow ?? 0, vein: o.vein ?? 2.5, height: 49 * s, silver: o.silver ?? 0, veinTint: o.veinTint ?? null });
+  const mk = (side) => membraneMaterial({ color: o.bellColor, emissive: o.bellEmissive, opacity: o.bellOpacity ?? 0.06, fres: o.fres ?? 0.5, side, breath: o.breath ?? 0.004, repeat: o.veinRepeat || [24, 4], net: o.net ?? false, glow: o.glow ?? 0, vein: o.vein ?? 2.5, height: 49 * s, silver: o.silver ?? 0, veinTint: o.veinTint ?? null, pulse: MU });
   const bellIn = new THREE.Mesh(bellGeo, mk(THREE.BackSide)); bellIn.renderOrder = 1; bellIn.name = 'bellInside';
   const bellOut = new THREE.Mesh(bellGeo, mk(THREE.FrontSide)); bellOut.renderOrder = 5; bellOut.name = 'bellOutside';
   group.add(bellIn, bellOut);
@@ -229,6 +251,12 @@ export function makeJellyfish(o) {
       ribs.push(ring);
     }
     const canalMat = new THREE.MeshBasicMaterial({ color: o.tentColor.clone().multiplyScalar(0.5), transparent: true, opacity: o.canalOpacity ?? 0.06, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
+    // the canals lie on the bell, so they pulse with it (same weights, same doorway fade)
+    canalMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uPulse = MU.pulse; sh.uniforms.uPulseS = MU.scale; sh.uniforms.uHoles = bellOut.material.userData.holes;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + PULSE_DECL).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + PULSE_GLSL);
+    };
+    canalMat.customProgramCacheKey = () => 'canalPulse';
     const canals = new THREE.Mesh(mergeG(ribs), canalMat); canals.renderOrder = 4; canals.name = 'canals';
     group.add(canals);
   }
@@ -289,10 +317,10 @@ export function makeJellyfish(o) {
     return -8 * s;
   };
   const tg = tentacleGeometry({ n: o.tentacles ?? 160, rMin: 26 * s, rMax: 44 * s, yAt: (r) => yUnder(r / s), lenMin: 70 * s, lenMax: 200 * s, radius: 0.22 * s, seed: (o.seed ?? 1) + 10, scale: s, segs: o.tentSegs ?? 48, radial: o.tentRadial ?? 4 });
-  const tentacles = new THREE.Mesh(tg, tentacleMaterial(o.tentColor, { alpha: o.tentAlpha ?? 0.16, sway: 1 }));
+  const tentacles = new THREE.Mesh(tg, tentacleMaterial(o.tentColor, { alpha: o.tentAlpha ?? 0.16, sway: 1, motion: MU }));
   tentacles.renderOrder = 2; tentacles.frustumCulled = false; tentacles.name = 'tentacles';
   const ag = oralArmGeometry({ n: o.arms ?? 5, r0: 9 * s, y0: -30 * s, len: 95 * s, width: 7 * s, seed: (o.seed ?? 1) + 20, nv: o.city ? 40 : 90 });
-  const arms = new THREE.Mesh(ag, tentacleMaterial(o.tentColor.clone().lerp(o.bellColor, 0.4), { alpha: 0.16, sway: 0.6 }));
+  const arms = new THREE.Mesh(ag, tentacleMaterial(o.tentColor.clone().lerp(o.bellColor, 0.4), { alpha: 0.16, sway: 0.6, motion: MU }));
   arms.renderOrder = 2; arms.frustumCulled = false; arms.name = 'oralArms';
   group.add(tentacles, arms);
 
@@ -302,6 +330,8 @@ export function makeJellyfish(o) {
   const api = {
     group, bellIn, bellOut, body, tentacles, arms, city: group.getObjectByName('miniCity'),
     setTentacleFraction(f) { const n = Math.max(8, Math.round(tg.userData.count * f)); tg.setDrawRange(0, n * tg.userData.indicesPer); },
+    /** round 11: pulse = bell contraction (fraction of the radius), pulseLag 0..1 (tentacles), bobVel m/s */
+    setMotion(pulse, pulseLag, bobVel = 0) { MU.pulse.value = pulse; MU.pulseLag.value = pulseLag; MU.bobVel.value = bobVel; },
     /** cut a round doorway through the bell (i = 0 or 1; position in the jellyfish's own space) */
     setHole(i, pos, radius) { for (const b of [bellIn, bellOut]) b.material.userData.holes.value[i].set(pos.x, pos.y, pos.z, radius); },
   };
@@ -365,9 +395,10 @@ export function buildBackdropJellies({ distant = 4 } = {}) {
     setTentacleFraction(f) { far.forEach((j) => j.setTentacleFraction(f)); },
     // hide the costly bits (tentacles, arms, mini cities) while you're indoors
     setIndoors(inside) { for (const j of far) { j.tentacles.visible = j.arms.visible = !inside; if (j.city) j.city.visible = !inside; } },
-    update(t) {
+    update(t, motion = null) {
       jellyTime.value = t;
-      for (const j of far) {
+      for (const [i, j] of far.entries()) {
+        if (motion) { const m = motion.backdrop(i); j.setMotion(m.pulse, m.pulseLag); }
         // slow drift and a gentle pulse-bob
         j.group.position.set(j.base.x + Math.sin(t * 0.03 + j.phase) * 20, j.base.y + Math.sin(t * 0.25 + j.phase) * 3.5, j.base.z + Math.cos(t * 0.025 + j.phase) * 15);
         j.group.rotation.y += 0.0004;

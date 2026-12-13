@@ -20,6 +20,7 @@ import { LEVELS, initialQuality, applyQuality, AdaptiveResolution } from './qual
 import { SUN_DIR } from './util.js';
 import { BELL_PROFILE } from './jellyfish.js';
 import { applyShadowPolicy } from './optimize.js';
+import { createMotion } from './motion.js';
 
 const Q = new URLSearchParams(location.search), SHOT = Q.has('shot');
 // ?shot only: a short log of what each frame did, so a test tool can tell what came just before a long frame
@@ -84,6 +85,8 @@ async function start() {
   // walking: every jelly adds its walkable surfaces (platform, bridge, ramp, floor, plinths, stairs,
   // upper floors) and its blockers (walls with door gaps, furniture, lamps) to one world
   const nav = new NavWorld();
+  // round 11: the bells pulse, the jellies bob, the tunnels flex (?still: frozen at rest, for comparisons)
+  const motion = createMotion({ still: Q.has('still'), reduce: Q.has('reduce') ? true : null });
   for (const j of jellies) j.registerNav(nav);
   for (const t of tunnels) { for (const f of t.surfaces) nav.addSurface(f); nav.addBlocker(t.blocked); }
 
@@ -293,6 +296,15 @@ async function start() {
     const b = document.createElement('button'); b.textContent = label; b.className = 'modeBtn'; b.onclick = () => controls.setMode(m);
     modeBox.querySelector('#modes').appendChild(b); modeBtns[m] = b;
   }
+  // round 11: Reduce motion (button and key M): the bob eases away, the pulse to a quarter, slower (remembered)
+  const motionBox = document.createElement('div'); motionBox.className = 'panel';
+  motionBox.innerHTML = '<h2>Movement</h2><div class="row"><button id="reduceMotion"></button></div>';
+  qbox.parentElement.after(motionBox);
+  const rmBtn = motionBox.querySelector('#reduceMotion');
+  const showMotion = () => { rmBtn.textContent = motion.reduce ? 'Reduce motion: on (M)' : 'Reduce motion: off (M)'; rmBtn.classList.toggle('on', motion.reduce); };
+  rmBtn.onclick = () => { motion.reduce = !motion.reduce; };
+  motion.onChange(showMotion); showMotion();
+  addEventListener('keydown', (e) => { if (e.repeat || e.target instanceof HTMLInputElement) return; if (e.key.toLowerCase() === 'm') motion.reduce = !motion.reduce; });
   const hint = document.getElementById('hint');
   const keysN = jellies.map((_, i) => i + 1).join(' / ');
   function refresh() {
@@ -304,7 +316,7 @@ async function start() {
       : m === 'fly'
         ? '<b>Fly</b> · W A S D to fly · Space / E up · Q / Ctrl down · Shift faster · click to look with the mouse (Esc frees it) or drag'
         : '<b>Orbit</b> · drag to orbit · scroll to zoom · right-drag or arrow keys to move around')
-      + ` · <b>F</b> next mode (Orbit → Fly → Walk) · ${keysN} jump to a jellyfish · P stats`;
+      + ` · <b>F</b> next mode (Orbit → Fly → Walk) · ${keysN} jump to a jellyfish · M reduce motion · P stats`;
     document.body.classList.toggle('walking', m !== 'orbit');
   }
   controls.onChange = refresh;
@@ -394,12 +406,13 @@ async function start() {
   // a 0.2-0.4 s frame the first time it appeared, at a tunnel's midpoint, even with the background compile
   const warmProxies = () => {
     const L = libMaterials(), P = playMaterials(), mats = new Set([...Object.values(L), poolMaterial(), P.shell, P.net, P.slide, bazaarMaterials().lantern, kitMaterials().fire, ...Object.values(gardenMaterials())].filter((m) => m && m.isMaterial));
+    const GM = gardenMaterials(), instanced = new Set([GM.sprout, GM.bulb]); // (round 11: only these are drawn instanced)
     const geo = new THREE.BoxGeometry(0.01, 0.01, 0.01); geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(1), 3));
     const root = new THREE.Group(); root.position.copy(camera.position);
     for (const m of mats) for (const rs of [true, false]) {
       const a = new THREE.Mesh(geo, m); a.receiveShadow = rs; root.add(a);
       const bm = new THREE.BatchedMesh(1, 64, 64, m); bm.addInstance(bm.addGeometry(geo)); bm.receiveShadow = rs; root.add(bm);
-      const im = new THREE.InstancedMesh(geo, m, 1); im.receiveShadow = rs; root.add(im); // round 10: the garden's sprouts and bulbs are instanced
+      if (instanced.has(m)) { const im = new THREE.InstancedMesh(geo, m, 1); im.receiveShadow = rs; root.add(im); } // round 10: the garden's sprouts and bulbs are instanced
     }
     scene.add(root);
     const lit = []; for (const l of lightsAll) for (let q = l; q; q = q.parent) if (!q.visible) { lit.push(q); q.visible = true; }
@@ -423,8 +436,23 @@ async function start() {
   const clock = new THREE.Clock();
   let t = Q.has('t') ? +Q.get('t') : 0;
   let wasInside = null;
+  // round 11: the shadow map is only redrawn when something changes, so the sun and its shadow camera ride the
+  // active jelly's bob: town and map move together and the map stays valid (no sliding shadows, no redraws). The map
+  // never needs re-snapping to its texels: in the light's view nothing in the town moves at all.
+  const rideSun = () => {
+    aimSun(active.group.position);
+    sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); sun.shadow.updateMatrices(sun);
+  };
+  function animateWorld(dt) {
+    motion.update(dt);
+    jellies.forEach((j, i) => j.animate(motion.jelly(i)));
+    for (const tn of tunnels) tn.setEnds(motion.jelly(jellies.indexOf(tn.from)).bob, motion.jelly(jellies.indexOf(tn.to)).bob);
+    rideSun();
+  }
   function tick(dt) {
     t += dt;
+    // update order (round 11): move the jellies and the tunnel ends, then walk (the ground is read live), then camera
+    animateWorld(dt);
     controls.update(dt, t);
     // which jellyfish are you in? (swap towns when it changes; inside a tunnel, at the midpoint)
     const want = pickJelly(camera.position);
@@ -456,7 +484,7 @@ async function start() {
     }
     // indoors: skip the far jellyfish's tentacles and towns
     if (inside !== wasInside) { wasInside = inside; backdrop.setIndoors(inside); }
-    sky.update(t, camera); clouds.update(t, camera); backdrop.update(t);
+    sky.update(t, camera); clouds.update(t, camera); backdrop.update(t, motion);
     chitinShared.time.value = t;
     renderer.info.reset();
     ev('render');
@@ -484,12 +512,17 @@ async function start() {
       await p; warmRender(obj); }
     (window.__warmLog ||= []).push({ doorRooms: Math.round(performance.now() - t0) });
   }
-  renderer.setAnimationLoop(() => { const dt = clock.getDelta(); tick(Math.min(dt, 0.1)); statsFrame(dt); adaptive.update(dt); });
+  // round 11 (tools): __app.hold(dt) makes every frame advance exactly dt seconds (clips stay smooth whatever the GPU does);
+  // __app.hold(0) freezes time entirely; __app.hold(null) goes back to real time
+  let heldDt = null;
+  renderer.setAnimationLoop(() => { const dt = clock.getDelta(); tick(heldDt ?? Math.min(dt, 0.1)); statsFrame(dt); adaptive.update(dt); });
   document.getElementById('loading')?.classList.add('done');
 
   window.__app = { precompile: (r) => warmRender.precompile(r),
     ready: () => true,
     view: (k) => controls.setView(k, true),
+    hold: (dt) => { heldDt = dt; },
+    frameDone: () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
     cam: (x, y, z, tx, ty, tz) => { controls.setMode('orbit'); camera.position.set(x, y, z); controls.orbit.target.set(tx, ty, tz); controls.orbit.update(); },
     walk: (x, z, yaw, pitch = 0, y = Infinity) => walkTo(x, z, yaw, pitch, y),
     fly: (x, y, z, yaw, pitch = 0) => { controls.setMode('fly'); controls.pos.set(x, y, z); controls.vel.set(0, 0, 0); controls.yaw = yaw; controls.pitch = pitch; },
@@ -531,6 +564,7 @@ async function start() {
       const a = await grab(), a2 = await grab(); renderer.shadowMap.needsUpdate = true; const b = await grab();
       return Math.max(0, d(a2, b) - d(a, a2)); // change from the redraw, minus the frame-to-frame noise (animation)
     },
+    motion, // round 11: tools read .jelly(i), set .reduce
     jellies, nav, scene, camera, house: J1.house, interior: J1.heroInterior, platform: J1.platform, post, renderer,
   };
 }

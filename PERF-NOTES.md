@@ -582,3 +582,63 @@ Every tunnel walk this round had a worst frame of about 500 ms (round 9: 85–17
 
 The CPU is idle during those frames, so the browser is waiting on the graphics card. Re-measure frame times with the
 laptop on "Best performance" before reading anything into them. Draw calls and triangles are unaffected.
+
+## Round 11: organic movement (bells pulse, jellies bob, tunnels flex)
+
+No new draw calls, triangles, lights or materials. All the movement is shader uniforms plus one root transform per
+jelly. Nothing is rebuilt per frame.
+
+| View (Medium) | round 10 | round 11 |
+|---|---|---|
+| front (busiest) | 216 / 1468 k | 216 / 1468 k |
+| All six jellies | 212 / 1222 k | 212 / 1222 k |
+| Hatchery (most calls) | 226 / 1167 k | 226 / 1167 k |
+| every one of the 64 views | under 250 / 1.5 M | identical numbers (shots/round11/perf-r11-medium.txt) |
+
+Shader programs at load: 86 (round 10's warm-up was compiling an instanced copy of every shared material, about 22
+extra programs. Now only the garden's sprouts and bulbs get one). The bell pulse added one program, for the canals.
+
+### Acceleration (shots/round11/motion-table.txt, computed from src/motion.js over 10 minutes)
+| Jelly | bob | peak vertical acceleration |
+|---|---|---|
+| 1 Chitin Quarter | 0.60 m @ 13 s + 0.25 m @ 19 s | 0.167 m/s^2 |
+| 2 Assembly Bell | 0.50 m @ 11 s + 0.25 m @ 21 s | 0.186 m/s^2 |
+| 3 Temple of the Tide | 0.70 m @ 14 s + 0.20 m @ 23 s | 0.156 m/s^2 |
+| 4 Playground Bell | 0.38 m @ 9.5 s + 0.20 m @ 17 s | 0.194 m/s^2 (the highest) |
+| 5 Drift Bazaar | 0.55 m @ 12 s + 0.25 m @ 20 s | 0.173 m/s^2 |
+| 6 Hatchery Garden | 0.60 m @ 12.5 s + 0.20 m @ 18 s | 0.176 m/s^2 |
+
+Tunnels:
+- Each end follows its jelly exactly. The middle gets the smooth blend of both ends, with half of it taken out at
+  mid-span (`END_MID`), because the middle already sways (round 7).
+- With the sway lined up against the bob in the worst way, the worst point anywhere on any tunnel is 0.193 m/s². That
+  is at a doorway, where it equals the jelly's own bob. Mid-span: 0.08–0.09 from the bob plus 0.08–0.10 from the old
+  sway.
+- Without the mid-span softening it was 0.26, which is why the softening is there.
+- All bob frequencies are under 0.11 Hz.
+
+### Walking
+- Every frame, the order is: move the jellies and the tunnel ends, then walk (the ground is read live), then the camera.
+- The walker is carried by the floor exactly: in the proof, the eye stayed at the same 1.62 m above the moving platform
+  at every step.
+- tunnelwalk on all 12 walks (networkcheck): all end in the right jelly, worst frames 53–138 ms (the GPU was out of
+  its power-saving state again).
+- The largest one-frame eye-height step is 0.05–0.09 m. These come from running down a jetty ramp and from the
+  test's start-up settle, not the bob: the same walk with the movement frozen (`?still`) gives the same steps
+  (0.068 vs 0.071 m at the same spot). The bob itself moves the eye under 1 cm per frame.
+- navcheck: everything reachable in all six jellies (0 failures).
+- doors.mjs: all 47 doors open.
+- A borrowed interior light (the Cloak Pod in jelly 2 uses jelly 1's lights) stayed at exactly the same height in its
+  room over 30 samples while the two jellies bobbed out of step.
+
+### Shadows while everything moves
+- The sun and its shadow camera ride the active jelly's bob every frame (`rideSun` in main.js). The map isn't redrawn:
+  in the light's view the town doesn't move at all, so the old map stays exact and needs no texel snapping.
+- shadowcheck on Medium and High (shots/round11/shadows/), run with everything bobbing and pulsing: the largest
+  stale-shadow reading anywhere is 0.03, including tunnels, the Hearth Hall, the Assembly Hall and plaza, the temple,
+  the Bazaar, the Growing Court and the Greenhouse. Round 10 had single spikes up to 1.0.
+
+### Reduce motion
+- Key M or the button. The bob eases to 0, the pulse to 25 % of its size and 60 % of its speed.
+- Measured ease: halfway after 0.2–0.3 s, within 5 % after about 1 s, settled by 1.7 s.
+- Stored in localStorage; on by default with prefers-reduced-motion.
