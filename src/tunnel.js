@@ -400,6 +400,19 @@ export function buildTunnel(fromDoor, toDoor, { seed = 61, colorA, colorB, emiss
       return vis;
     },
     spheres,
+    /** round 14 (residents): where the tube starts and ends on the route (s), so a walker knows when it's on a jetty */
+    tubeStart: sA, tubeEnd: sB,
+    /** round 14 (residents): the live floor point at route position sR, `lane` metres to the side of the middle, at
+     *  time t: rest route + this end's bob (endOff) + the tube's sway (swayAt), exactly what the walking camera rides */
+    floorPoint(sR, lane, t, out = new THREE.Vector3()) {
+      sR = clamp(sR, 0, 1);
+      const d = sR * total; let i = 1; while (i < segLen.length - 1 && segLen[i] < d) i++;
+      const a = route[i - 1], b = route[i], f = clamp((d - segLen[i - 1]) / Math.max(1e-6, segLen[i] - segLen[i - 1]), 0, 1);
+      let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      out.set(a.x + (b.x - a.x) * f - dz * lane, a.y + (b.y - a.y) * f + endOff(sR), a.z + (b.z - a.z) * f + dx * lane);
+      if (sR > sA && sR < sB) { const w = swayAt(tubeU(sR), t); out.addScaledVector(sideH, w.side); out.y += w.y; }
+      return out;
+    },
     /** round 11: how far each end's jellyfish has bobbed (metres); the tube, jetties, frames and petals follow */
     setEnds(a, b) { ends.set(a, b); },
     get ends() { return ends; },
@@ -407,7 +420,9 @@ export function buildTunnel(fromDoor, toDoor, { seed = 61, colorA, colorB, emiss
       let moving = false;
       for (const dr of doors) {
         const dy = cam.y - dr.ctr.y - dr.off();
-        dr.target = Math.hypot(cam.x - dr.ctr.x, dy, cam.z - dr.ctr.z) < OPEN_DIST ? 1 : 0;
+        // round 14: a resident about to walk through asks for the door too (dr.want, set each frame before this)
+        dr.target = Math.hypot(cam.x - dr.ctr.x, dy, cam.z - dr.ctr.z) < OPEN_DIST || dr.want ? 1 : 0;
+        dr.want = false;
         if (dr.stale && Math.abs(dr.target - dr.open) <= 1e-3) dr.place(dr.open); // follow the bob
         if (Math.abs(dr.target - dr.open) > 1e-3) {
           dr.open += (dr.target - dr.open) * (1 - Math.exp(-dt * 3.5));

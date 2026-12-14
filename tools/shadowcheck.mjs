@@ -74,7 +74,7 @@ const browser = await chromium.launch({ channel: 'msedge', headless: true, args:
 const ctx = await browser.newContext({ viewport: { width: 1536, height: 760 }, deviceScaleFactor: +(process.env.DPR || 2.5) });
 const page = await ctx.newPage();
 const logs = []; page.on('pageerror', (e) => logs.push(e.stack)); page.on('console', (m) => { if (m.type() === 'error') logs.push(m.text()); });
-await page.goto(`http://127.0.0.1:5210/?fixedres&q=${Q}`); // not ?shot: the normal app, as Steve runs it
+await page.goto(`http://127.0.0.1:5210/?fixedres&q=${Q}${process.env.URLQ || ''}`); // URLQ (round 14): e.g. &still or &nores // not ?shot: the normal app, as Steve runs it
 await page.addStyleTag({ content: '#ui, #hint, #toast, #stats { display: none !important; }' });
 await page.waitForFunction(() => window.__app && window.__app.ready(), null, { timeout: 180000 });
 const report = [];

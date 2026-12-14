@@ -822,3 +822,74 @@ Worst +0.45 ms, about the size of the run-to-run noise. Inside the 1 ms allowanc
   0.00-0.02). No ghost shadows. The clouds are never in the shadow pass.
 - The High-quality shader warning X3595 ("gradient instruction used in a loop") in the logs was already there in round
   12 (shots/round12/shots-log.txt). It isn't from the clouds.
+
+## Round 14: the residents (people and pests)
+
+One new draw call for all the residents (a BatchedMesh) and one for their soft contact shadows (an InstancedMesh of
+blob quads). No new lights. The residents don't cast shadows, and the sun's shadow map is still drawn once. One shared
+material (MeshPhysicalMaterial, colour clamped at 0.92 so nothing reaches the bloom threshold of 1.05). All the skinning
+runs on the GPU from a baked pose texture. Per frame, the CPU only walks the people and writes matrices plus a small
+per-instance data texture.
+
+### Assets (tools/residents-prep.mjs; shots/round14/prep.txt)
+18 GLBs (12 adults, 4 young, 2 pests) from jellyfish-ref/residents/models (the originals are untouched), each with a
+walk/run/idle (pests: walk) clip.
+- Size: 63.2 MB -> 18.3 MB in all (typically 3.5-4.8 MB -> 1.0-1.1 MB per model). The normal and roughness/metal maps
+  were dropped, the base colour is a 1024 JPEG, meshes are welded and pruned.
+- Triangles: about 19 k per model before. Now three detail levels: ~7000 / ~2500 / ~480 (porter 8152 at full detail,
+  pearl young 7866).
+- Loaded once into one BatchedMesh (18 x 3 = 54 geometries). The colour maps go into one texture array, sized by
+  quality: Low 256, Medium 512, High 1024.
+
+### Drawing budget (src/residents/residents.js `RES_QUALITY`)
+| | people per jelly (hub x1.4) | pests per jelly / per tunnel | drawn to | full-detail people | mid detail to | triangle cap |
+|---|---|---|---|---|---|---|
+| Low | 4 | 1 / 0.5 | 55 m | 0 | 16 m | 14 k |
+| Medium | 7 | 2 / 1 | 90 m | 3 (within 10 m) | 28 m | 36 k |
+| High | 10 | 3 / 1 | 130 m | 6 (within 16 m) | 42 m | 72 k |
+
+Only the jelly you're in, and the tunnels that leave it, have residents drawn and moving. Everyone else stands still
+where they are until you arrive.
+
+### Budget table (Medium, 72 views; shots/round14/perf-r14-medium.txt, before = perf-r14-before-medium.txt with ?nores)
+| View | before (calls / tris) | with residents |
+|---|---|---|
+| All six jellies | 215 / 1066 k | 215 / 1066 k |
+| front (most triangles) | 197 / 1378 k | 199 / 1378 k |
+| Hatchery (most calls) | 229 / 973 k | 232 / 975 k |
+| Keeper's House | 226 / 1144 k | 228 / 1150 k |
+| Offering Shrine | 206 / 1238 k | 206 / 1238 k |
+| every one of the 72 views | under 250 / 1.5 M | under 250 / 1.5 M (max 232 calls, 1.379 M tris) |
+
+Mean frame time over the 72 views: 5.1 ms before, 5.4 ms after. Single views swing by a few ms either way between the
+two runs because the GPU changes clock (it began in its power-saving state, P5 at 555 MHz, and ended at P0, 1755 MHz;
+gpu.txt). So the cost was measured on one page instead:
+
+### Frame-time cost (tools/rescost.mjs; shots/round14/rescost-medium.txt)
+Same page and view, residents shown and hidden alternately, 2 rounds each, plus their CPU time per frame:
+worst +0.35 ms (Playground plaza, 5 shown); most views -0.2 to +0.3 ms (noise). CPU: 0.3-0.5 ms per frame. That's
+within the ~1.5 ms allowance, so nothing was thinned.
+
+Two problems were found and fixed on the way (the first measurements showed up to 8 ms of CPU and frames of ~19 ms):
+- Everyone in every jelly you had visited was walked every frame. Now only the active zone is.
+- The walk grid (built in slices the first time you reach a jelly) paused only between rows of ~175 sample points, so
+  each "slice" took 10-20 ms. Now it pauses between points. A whole grid takes 0.2-0.45 s of CPU, spread over
+  3 ms slices.
+- Also fixed: the first jelly's town was being built a second time when you came back to it (jelly.js now keeps the
+  build promise). This doubled its triangles (front went to 1.78 M) and its walking rules.
+
+### Walking, network and shadows
+- residentcheck (simulates every resident for minutes, checking each step against the player's walking rules):
+  - 10 min Medium: 63 people, 22 pests, 1.25 M steps, 13 tunnel trips, 42 irises opened, 52 wall climbs. OK.
+  - Seed 7, 5 min: OK.
+  - Seed 2024, High, 5 min: 73 people, 28 pests. OK.
+  - Never off a floor, through a wall or a closed door, inside a building, falling or jumping.
+- navcheck: everything reachable. doorcheck: DOORS OK. networkcheck: NETWORK OK.
+- Tunnel walks: tunnels 1 and 9 (back) end in the right jelly at 60 fps, with the usual one-frame hitch at the
+  midpoint swap.
+- shadowcheck, Medium and High, with the residents walking (shots/round14/shadows/): mostly 0.00-0.03. Four single
+  readings of 0.14-0.24 (assembly plaza, temple door 7, tunnels 5 and 8). Re-run at those four spots with the residents
+  paused (?still) and removed (?nores): worst 0.04 (shots/round14/shadows-recheck/). So those readings were people
+  walking through the frame (the check subtracts frame-to-frame change, which a walker makes uneven), not stale
+  shadows. No ghost shadows.
+- Shader warning X3595 on High: old (round 12), not from the residents.

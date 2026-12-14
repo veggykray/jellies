@@ -106,9 +106,10 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
   blockers.push(circleBlockers(furniture));
   surfaces.push((x, z) => { for (const f of extra.surfaces) { const h = f(x, z); if (h !== null) return h; } return null; });
   blockers.push((x, z, g) => extra.blockers.some((f) => f(x, z, g)));
-  const toWorld = (f) => (x, z) => { const h = f(x - pos.x, z - pos.z); return h === null ? null : h + pos.y; };
+  // round 14: each wrapper is tagged with its jelly (owner), so the residents' walk grid can ask only this jelly's rules
+  const toWorld = (f) => { const g = (x, z) => { const h = f(x - pos.x, z - pos.z); return h === null ? null : h + pos.y; }; g.owner = group; return g; };
   // round 9: a jellyfish's obstacles all sit inside its bell, so skip them outright when you're >60 m away
-  const blockWorld = (f) => (x, z, g) => { const lx = x - pos.x, lz = z - pos.z; return lx * lx + lz * lz < 3600 && f(lx, lz, g - pos.y); };
+  const blockWorld = (f) => { const b = (x, z, g) => { const lx = x - pos.x, lz = z - pos.z; return lx * lx + lz * lz < 3600 && f(lx, lz, g - pos.y); }; b.owner = group; return b; };
   const registerNav = (w) => {
     world = w;
     for (const f of surfaces) w.addSurface(toWorld(f));
@@ -138,7 +139,9 @@ export async function buildJelly(cfg, { status = () => {}, frame = async () => {
       await fr();
     }
   }
-  if (!lazy) { status('Laying the streets…'); await buildTown(); }
+  // round 14 fix: remember the build (setActive() reuses townPromise; without it, the first jelly's town was built a
+  // second time on top of the first when you came back to it: twice the triangles and walking rules)
+  if (!lazy) { status('Laying the streets…'); townPromise = buildTown(); await townPromise; }
 
   const camLocal = new THREE.Vector3(), hintLocal = new THREE.Vector3(); let hintSet = false;
   let wasInside = null, wasHero = null, wasFar = null, active = !lazy;

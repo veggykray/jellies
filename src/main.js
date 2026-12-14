@@ -21,6 +21,7 @@ import { SUN_DIR } from './util.js';
 import { BELL_PROFILE } from './jellyfish.js';
 import { applyShadowPolicy } from './optimize.js';
 import { createMotion } from './motion.js';
+import { createResidents } from './residents/residents.js';
 
 const Q = new URLSearchParams(location.search), SHOT = Q.has('shot');
 // ?shot only: a short log of what each frame did, so a test tool can tell what came just before a long frame
@@ -269,7 +270,8 @@ async function start() {
   const qctx = { renderer, post, sun, jellyfish, clouds };
   const adaptive = new AdaptiveResolution(renderer, post);
   adaptive.enabled = !SHOT && !Q.has('fixedres');
-  const setQuality = (k) => { quality = k; adaptive.setLevel(applyQuality(k, qctx)); };
+  let residents = null; // round 14 (made below, once the world is up)
+  const setQuality = (k) => { quality = k; adaptive.setLevel(applyQuality(k, qctx)); residents?.setQuality(k); };
   setQuality(quality);
   controls.setView(Q.get('view') || (VIEWS.all ? 'all' : 'front'), true);
 
@@ -356,6 +358,7 @@ async function start() {
     statsEl.innerHTML = `<b>${(1000 / ms).toFixed(0)} fps</b> · ${ms.toFixed(1)} ms (worst ${(fWorst * 1000).toFixed(0)})<br>`
       + `draw calls ${i.render.calls} · triangles ${(i.render.triangles / 1000).toFixed(0)}k<br>`
       + `textures ${i.memory.textures} · geometries ${i.memory.geometries} · programs ${i.programs.length}<br>`
+      + (residents?.crowd ? `residents ${residents.stats.visible} shown of ${residents.agents.length} (near ${residents.stats.lods[0]} · mid ${residents.stats.lods[1]} · far ${residents.stats.lods[2]})<br>` : '')
       + `lights ${countLights()} · ${quality} · ${renderer.domElement.width}×${renderer.domElement.height}${adaptive.scale < 1 ? ` (auto ${Math.round(adaptive.scale * 100)}%)` : ''}<br><span style="opacity:.6">${gpuName.replace(/^ANGLE \(|\)$/g, '').slice(0, 60)}</span>`;
     fAcc = 0; fN = 0; fWorst = 0;
   }
@@ -465,6 +468,8 @@ async function start() {
     // round 10: the haze thins as you pull back from the jelly you're in (walking views keep their depth;
     // the all-six view no longer washes the far jellies out)
     { const d = camera.position.distanceTo(active.group.position); scene.fog.density = 0.0006 - 0.00034 * Math.min(1, Math.max(0, (d - 120) / 600)); }
+    // round 14: the residents walk (after the walker, before the tunnels: a resident at a closed iris asks it to open)
+    residents?.update(dt, t);
     // round 12: ten tunnels. Near (you're in one of its jellies), far, or distant (far and over DISTANT m away: the
     // cheapest version); and none drawn at all when no part of it is in view
     camera.updateMatrixWorld(); _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pv);
@@ -524,6 +529,14 @@ async function start() {
       await p; warmRender(obj); }
     (window.__warmLog ||= []).push({ doorRooms: Math.round(performance.now() - t0) });
   }
+  // round 14: the residents (?nores: none). Loaded, baked and compiled behind the loading screen; their walk grids are
+  // laid a few ms a frame once each town is ready (the one you're in first)
+  if (!Q.has('nores')) {
+    status('Waking the residents…'); await frame();
+    residents = createResidents({ scene, renderer, camera, controls, jellies, tunnels, nav, motion, quality, still: Q.has('still'), seed: +(Q.get('resseed') || 1414) });
+    residents.setActiveGetter(() => active);
+    await residents.ready;
+  }
   // round 11 (tools): __app.hold(dt) makes every frame advance exactly dt seconds (clips stay smooth whatever the GPU does);
   // __app.hold(0) freezes time entirely; __app.hold(null) goes back to real time
   let heldDt = null;
@@ -577,6 +590,9 @@ async function start() {
       return Math.max(0, d(a2, b) - d(a, a2)); // change from the redraw, minus the frame-to-frame noise (animation)
     },
     motion, // round 11: tools read .jelly(i), set .reduce
+    get residents() { return residents; }, // round 14
+    time: () => t, // round 14 (tools): the clock the tunnels sway to
+    setResidentsShown: (on) => { if (residents?.crowd) residents.crowd.group.visible = on; },
     jellies, nav, scene, camera, house: J1.house, interior: J1.heroInterior, platform: J1.platform, post, renderer,
   };
 }

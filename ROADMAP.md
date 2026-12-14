@@ -164,8 +164,21 @@ the order 1 - 4 - 6 - 5 - 3. Ten tunnels: five spokes (2 to each of 1, 3, 4, 5, 
   - A slow drift sideways. (Round 13 gives the feeling of drifting with the clouds instead.)
   - Fish or skyrays reacting to the pulse.
 
+## Residents (done, round 14: `src/residents/`)
+
+- 16 humanoid models in six castes (one per jelly) and two pests, slimmed to three detail levels each and drawn in a
+  single batched draw, with their clips baked into a texture (the skinning runs on the GPU).
+- They walk a grid made from the player's own walking rules, take tunnel trips (mostly via the hub), open the irises,
+  give way to you, and keep out of doorways. Pests scuttle on floors and outside walls.
+- Possible later:
+  - Going in and out of buildings (needs the interiors' walking rules in the grid, and one interior at a time).
+  - Small gatherings: a group chatting at the bazaar stalls, a crowd at the temple altar, young ones on the play frame.
+  - Carrying things (porters with crates, gardeners with baskets): one extra small mesh per kind.
+  - Turning heads to look at you as you pass.
+  - Sounds: footsteps and murmur near crowds.
+
 ## Smaller next steps for the Chitin Quarter
 
-- More life on the floor: little skyrays perching on the rookery, moving lamp glows, a few residents (simple animated figures) later.
+- More life on the floor: little skyrays perching on the rookery, moving lamp glows. (Residents: done in round 14.)
 - Name signs or glowing glyphs above each door.
 - (Done in round 7: rooms build in slices, the halls' far level is under 15 k, the stand-ins are ~10–13 k.)

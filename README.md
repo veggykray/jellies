@@ -1,6 +1,6 @@
 # Chitin House · Jellyfish District
 
-Six giant flying jellyfish drifting through a golden-hour sky above a sea of clouds, each carrying a walkable town of chitin (beetle-shell) buildings: the Assembly Bell in the middle, five more round it, all joined by ten see-through swaying tunnels you can walk through. It began as one detailed chitin house (jelly 1's hero house) and is the alien-world piece of the exhibit. Everything is built in code: no 3D model files and no image textures. The three reference images are in `reference/`.
+Six giant flying jellyfish drifting through a golden-hour sky above a sea of clouds, each carrying a walkable town of chitin (beetle-shell) buildings: the Assembly Bell in the middle, five more round it, all joined by ten see-through swaying tunnels you can walk through. It began as one detailed chitin house (jelly 1's hero house) and is the alien-world piece of the exhibit. Everything is built in code: no image textures, and the only model files are the residents (round 14). The three reference images are in `reference/`.
 
 ## Run it
 
@@ -30,6 +30,49 @@ There are three camera modes. Press **F** (or **Tab**) to go to the next one, or
 When walking, the front door swings open as you approach it. You can go up the steps, into the house, and through the arch into the sleeping pod. You can also cross the bridge to the round platform. Walls, furniture and the shell balustrades stop you, so you can't walk off the edge.
 
 **Down to the town:** there's a gap in the balustrade on the left of the platform (looking from the house's front). A ramp with coral railings spirals from there down to the jellyfish floor. Down there a ring street runs round under the platform, with winding paved paths, glowing kerbs and lamps leading to each of the twelve buildings. Walk up the steps and the door swings open; every building has a furnished interior, and the towers have a spiral stair up to an upper floor. (A walkability check, `node tools/navcheck.mjs`, confirms that every door and every tower's upper floor can be reached on foot from the platform.)
+
+## The residents (round 14)
+
+The six jellies are now **lived in**. About 60 people and 20 small pests walk the streets, plazas and tunnels.
+
+**Who lives where.** There are six castes, each coloured like its home jelly. Each has two kinds of adult and,
+for most castes, a young one:
+
+| Jelly (key) | Caste | Who you'll meet |
+|---|---|---|
+| Chitin Quarter (1) | pearl | messengers, artisans, pearl young |
+| Assembly Bell (2), the hub | teal | officials, guards, teal young |
+| Temple of the Tide (3) | violet | priests, elders |
+| Playground Bell (4) | coral | musicians, labourers, coral young |
+| Drift Bazaar (5) | saffron | traders, porters |
+| Hatchery Garden (6) | jade | gardeners, nursery keepers, jade young |
+
+Most people in a jelly are its own caste. About a quarter are visitors from elsewhere; at the Assembly Bell, half are.
+The young go about with their own colour.
+
+**What they do.**
+- They pick somewhere to go (often the front of a house or hall, or the middle of the town), walk there along the
+  paths and paved streets, then stand, look around and set off again. Now and then someone runs.
+- They walk only where you can walk: up the steps, round the lamps, never through a wall or into a building.
+- Now and then someone walks a tunnel to another jelly, most often to or from the hub, and visitors head home. In the
+  tunnel they keep to the right, ride the sway with the floor, and the iris doors open for them.
+- They stop for you, step aside if you walk into them, and don't stand about in doorways.
+- **Pests** (a pale shell louse and a tendril crawler) scuttle about the floors, stop, twitch, and sometimes climb
+  a little way up a building's outside wall. A few live in the tunnels.
+- No two look quite alike: each is a little bigger or smaller (±8 %), slightly differently tinted, and out of step
+  with the others.
+
+**How to see them.** Press **1**–**6** (or use the Jellyfish panel) and look around a plaza; **2** (the hub) is the
+busiest. Walk mode (**F**) puts you among them. The **In the tunnel** views show the travellers. **P** shows a
+"residents" line in the stats overlay (how many are drawn, and at what detail).
+
+**Settings.**
+- **Reduce motion (M)**: they fidget and glance about less, and the pests twitch less.
+- `?still` in the address bar: everyone stands still.
+- `?nores`: no residents at all, for comparison.
+- **Quality**: Low has about 4 people per jelly (1 pest), drawn to 55 m with small textures. Medium has 7 (2 pests),
+  drawn to 90 m. High has 10 (3 pests), drawn to 130 m with sharper textures and more of them in full detail.
+- Only the jelly you're in (and its tunnels) has residents moving and drawn. The others wake when you arrive.
 
 ## Drifting clouds (round 13)
 
@@ -439,6 +482,18 @@ tools/networkcheck.mjs     are all the jellies joined up? (tunnel graph connecte
                            doors on the hub and three on every other bell, and a walk through every tunnel both ways)
 tools/doorcheck.mjs        round 12: how far every tunnel door's path and jetty pass from the buildings, how close
                            tunnels and bells come to each other, and every tunnel's length
+src/residents/crowd.js     round 14: loads the 18 resident models, bakes their walk/run/idle clips into one texture,
+                           draws everyone in one batched draw (3 detail levels each) plus their soft contact shadows
+src/residents/walkgrid.js  round 14: each jelly's walking grid (from the player's own walking rules) and its path-finding
+src/residents/residents.js round 14: who lives where, what they do (walk, idle, run, tunnel trips, pests on walls),
+                           detail levels, and the Quality settings for them
+public/models/residents/   the 18 slimmed models (round 14; originals stay in jellyfish-ref)
+tools/residents-prep.mjs   round 14: slims the original models into public/models/residents/ (detail levels, smaller
+                           textures); only needed if the originals change
+tools/residentcheck.mjs    round 14: simulates every resident for minutes and checks none ever leaves a walkable floor,
+                           walks through a wall or closed door, ends up inside a building, falls or jumps
+tools/rescost.mjs          round 14: what the residents cost per frame (shown vs hidden, same view)
+tools/round14.mjs          round 14 screenshots: six plazas, the hub, close-ups, a pest on a wall, a tunnel, Low/Medium/High, a clip
 tools/round13.mjs          round 13 screenshots: each view 3 times a few (stepped) seconds apart to show the drift
                            (hub, plaza, tunnel, bell wall, up, down, open), Reduce motion, Low/Medium/High, a clip
 tools/round13-sheet.py     round 13: the drift sequences as one contact sheet (rows = views, columns = frames)

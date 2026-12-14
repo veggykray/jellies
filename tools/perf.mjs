@@ -36,7 +36,7 @@ page.on('pageerror', (e) => logs.push('pageerror: ' + e.message));
 
 const rows = [];
 for (const q of QS) {
-  await page.goto(`${base}?shot&sync&q=${q}`);
+  await page.goto(`${base}?shot&sync&q=${q}${process.env.X ? '&' + process.env.X : ''}`);
   await page.waitForFunction(() => window.__app && window.__app.ready(), null, { timeout: 180000 });
   const gpu = await page.evaluate(() => window.__app.gpu?.() || '?');
   if (q === QS[0]) console.log(`GPU: ${gpu}  viewport ${W}x${H} @${DPR}x`);
@@ -61,16 +61,19 @@ for (const q of QS) {
     }, sp.climb);
     else await page.evaluate((k) => window.__app.view(k), v);
     await page.waitForFunction(() => window.__app.switching?.() !== true, null, { timeout: 60000 }); // a jelly's town still building
+    // round 14: the residents of a jelly appear once its walk grid is laid (a few frames after its town is ready)
+    await page.waitForFunction(() => { const r = window.__app.residents; if (!r || !r.crowd) return true; const J = window.__app.jellies[window.__app.activeJelly()]; return !J.townReady || r.grids.has(J); }, null, { timeout: 60000 }).catch(() => {});
     await page.waitForTimeout(1500); // let shaders compile and shadows settle
     const r = await page.evaluate(async (secs) => {
       const t = []; let last = performance.now(); const end = last + secs * 1000;
       while (performance.now() < end) { await new Promise(requestAnimationFrame); const n = performance.now(); t.push(n - last); last = n; }
       t.sort((a, b) => a - b);
       const med = t[Math.floor(t.length / 2)], p95 = t[Math.floor(t.length * 0.95)];
-      return { fps: +(1000 / med).toFixed(0), ms: +med.toFixed(1), p95: +p95.toFixed(1), ...window.__app.info() };
+      const rs = window.__app.residents?.stats;
+      return { fps: +(1000 / med).toFixed(0), ms: +med.toFixed(1), p95: +p95.toFixed(1), ...window.__app.info(), res: rs ? `${rs.visible}/${(rs.tris / 1000).toFixed(1)}k` : '-' };
     }, SECS);
     rows.push({ q, view: v, ...r });
-    console.log(`${q.padEnd(6)} ${v.padEnd(9)} ${String(r.fps).padStart(4)} fps  ${String(r.ms).padStart(5)} ms (p95 ${r.p95})  calls ${r.calls}  tris ${r.tris}  tex ${r.textures}  progs ${r.programs}  lights ${r.lights ?? '-'}`);
+    console.log(`${q.padEnd(6)} ${v.padEnd(9)} ${String(r.fps).padStart(4)} fps  ${String(r.ms).padStart(5)} ms (p95 ${r.p95})  calls ${r.calls}  tris ${r.tris}  tex ${r.textures}  progs ${r.programs}  lights ${r.lights ?? '-'}  residents ${r.res}`);
   }
 }
 console.log(`\n| quality | view | fps | frame ms | draw calls | triangles |\n|---|---|---|---|---|---|`);
